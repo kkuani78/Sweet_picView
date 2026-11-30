@@ -3,6 +3,7 @@
 
 mod clip;
 mod convert;
+mod depth;
 mod tools;
 mod thumbs;
 #[cfg(windows)]
@@ -520,6 +521,12 @@ fn get_launch_path(state: tauri::State<LaunchPath>) -> Option<String> {
 }
 
 // 사진 정보(EXIF): [이름, 값] 목록
+/// 이미지 비트 수 (헤더만 읽음)
+#[tauri::command]
+async fn image_depth(path: String) -> Option<String> {
+    depth::bit_depth(Path::new(&path))
+}
+
 #[tauri::command]
 async fn exif_info(path: String) -> Vec<(String, String)> {
     use exif::{In, Tag};
@@ -714,6 +721,7 @@ fn main() {
             open_default_apps,
             get_launch_path,
             exif_info,
+            image_depth,
             pick_folder_for,
             app_version,
             open_board,

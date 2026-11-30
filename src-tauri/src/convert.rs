@@ -13,6 +13,11 @@ pub const DECODE_EXT: &[&str] = &[
     "tif", "tiff", "tga", "exr", "psd", "psb", "iff", "heic", "heif", "clip",
     "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "raf", "orf", "rw2", "pef", "srw",
 ];
+/// 화면에 보이는 그림이 원본 픽셀이 아닌 형식 (내장 미리보기·변환) — 비트 수를 표시하지 않음
+pub fn is_special_only(ext: &str) -> bool {
+    RAW_EXT.contains(&ext) || matches!(ext, "heic" | "heif" | "clip")
+}
+
 const RAW_EXT: &[&str] = &["cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "raf", "orf", "rw2", "pef", "srw"];
 const CACHE_VERSION: u32 = 1;
 

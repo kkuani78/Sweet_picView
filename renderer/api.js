@@ -21,6 +21,7 @@
     installUpdate: () => inv('install_update'),
     onUpdateProgress: (cb) => T.event.listen('update-progress', (e) => cb(e.payload[0], e.payload[1])),
     exif: (p) => inv('exif_info', { path: p }),
+    bitDepth: (p) => inv('image_depth', { path: p }),
     pickFolderFor: (start) => inv('pick_folder_for', { start: start || null }),
     resizeImages: (paths, opts) => inv('resize_images', { paths, opts }),
     renameFiles: (pairs) => inv('rename_files', { pairs }),

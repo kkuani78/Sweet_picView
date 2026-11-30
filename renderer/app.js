@@ -942,6 +942,7 @@ function toggleSelOnly() {
 }
 
 const exifCache = new Map();
+const depthCache = new Map();
 function renderInfo() {
   const panel = $('#vInfoPanel');
   panel.classList.toggle('hidden', !V.info);
@@ -958,6 +959,7 @@ function renderInfo() {
       <tr><td>해상도</td><td>${it.w ? `${it.w} × ${it.h} px` : '…'}</td></tr>
       <tr><td>파일 크기</td><td>${it.size ? fmtSize(it.size) : '…'}</td></tr>
       <tr><td>형식</td><td>${esc((it.ext || '').toUpperCase())}</td></tr>
+      <tr><td>비트 수</td><td class="depth" data-path="${esc(it.path)}">…</td></tr>
       <tr><td>수정 날짜</td><td>${fmtDate(it.mtime) || '…'}</td></tr>
       ${r ? `<tr><td>회전</td><td>${r}° (보기에만 적용)</td></tr>` : ''}
       <tr><td>선택</td><td>${state.selected.has(it.path) ? '✓ 선택됨' : '—'}</td></tr>
@@ -965,6 +967,13 @@ function renderInfo() {
     </table><div class="exif" data-path="${esc(it.path)}"></div></div>`;
   });
   panel.innerHTML = html;
+  // 비트 수: 파일 헤더만 읽음 (한 번 읽으면 기억)
+  panel.querySelectorAll('.depth').forEach((el) => {
+    const p = el.dataset.path;
+    const fill = (v) => { el.textContent = v || '—'; };
+    if (depthCache.has(p)) fill(depthCache.get(p));
+    else api.bitDepth(p).then((v) => { depthCache.set(p, v); fill(v); }).catch(() => { depthCache.set(p, null); fill(null); });
+  });
   panel.querySelectorAll('.exif').forEach((el) => {
     const p = el.dataset.path;
     const fill = (rows) => {

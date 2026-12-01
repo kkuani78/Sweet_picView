@@ -127,6 +127,12 @@ fn decode_any(path: &Path, ext: &str) -> Result<RgbaImage, String> {
         "psd" | "psb" => decode_psd(&read(path)?),
         "clip" => image::load_from_memory(&crate::clip::preview(path)?.data).map(|i| i.to_rgba8()).map_err(|e| e.to_string()),
         "iff" => decode_iff(&read(path)?),
+        // 기본 RGBA가 없는 멀티레이어 EXR(Blender 등)은 대표 레이어(Image/Combined)로
+        "exr" if crate::exrview::needs_layer_decode(path) => {
+            let ls = crate::exrview::layers(path)?;
+            let l = crate::exrview::default_layer(&ls).ok_or("EXR 레이어가 없습니다")?;
+            crate::exrview::render_once(path, &l)
+        }
         "exr" => decode_float_image(path, ImageFormat::OpenExr),
         "tga" => decode_with(path, ImageFormat::Tga),
         "tif" | "tiff" => decode_float_aware(path, ImageFormat::Tiff),

@@ -4,6 +4,7 @@
 mod clip;
 mod convert;
 mod depth;
+mod exrview;
 mod tools;
 mod thumbs;
 #[cfg(windows)]
@@ -521,6 +522,38 @@ fn get_launch_path(state: tauri::State<LaunchPath>) -> Option<String> {
 }
 
 // 사진 정보(EXIF): [이름, 값] 목록
+#[derive(Serialize)]
+struct ExrLayers {
+    layers: Vec<exrview::Layer>,
+    default: Option<String>,
+}
+
+/// EXR 레이어 목록 (헤더만 읽음)
+#[tauri::command]
+async fn exr_layers(path: String) -> Result<ExrLayers, String> {
+    let layers = exrview::layers(Path::new(&path))?;
+    let default = exrview::default_layer(&layers);
+    Ok(ExrLayers { layers, default })
+}
+
+/// EXR 레이어(·채널·노출)를 그림으로. PNG(빠른 압축) 바이트를 돌려준다
+#[tauri::command]
+async fn exr_layer_image(path: String, layer: String, channel: Option<String>, exposure: f32) -> Result<tauri::ipc::Response, String> {
+    let img = exrview::render(Path::new(&path), &layer, channel.as_deref(), exposure)?;
+    let mut out = Vec::new();
+    use image::ImageEncoder;
+    image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Sub)
+        .write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8)
+        .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+/// 뷰어를 닫으면 EXR 레이어 메모리 비우기
+#[tauri::command]
+async fn exr_forget() {
+    exrview::forget();
+}
+
 /// 이미지 비트 수 (헤더만 읽음)
 #[tauri::command]
 async fn image_depth(path: String) -> Option<String> {
@@ -722,6 +755,9 @@ fn main() {
             get_launch_path,
             exif_info,
             image_depth,
+            exr_layers,
+            exr_layer_image,
+            exr_forget,
             pick_folder_for,
             app_version,
             open_board,

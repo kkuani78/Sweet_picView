@@ -745,6 +745,8 @@ function openViewerWithItems(items, start) {
 function closeViewer() {
   stopSlideshow();
   V.panes.forEach(resetExr);
+  V.exrSticky = null;
+  exrClearCache();
   $('#vExr').classList.add('hidden');
   api.exrForget().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -785,7 +787,8 @@ function showPage(i) {
   // 다음 장 미리 읽기
   for (let k = 0; k < V.n; k++) {
     const nx = V.list[i + V.n + k];
-    if (nx) { const pre = new Image(); pre.src = nx.url; }
+    if (nx && nx.ext === 'exr' && V.exrSticky) exrPrefetch(nx);
+    else if (nx) { const pre = new Image(); pre.src = nx.url; }
   }
 }
 
@@ -823,29 +826,81 @@ function loadPane(p, item) {
       : '표시할 수 없는 이미지';
     p.el.insertAdjacentHTML('beforeend', `<div class="pempty" style="text-align:center;line-height:1.7">${msg}</div>`);
   };
+  // EXR: 앞 이미지에서 고른 레이어·채널·노출을 이어서
+  if (item.ext === 'exr' && V.exrSticky) {
+    exrInfo(item.path).then((info) => {
+      if (p.item !== item) return;
+      if (!info) { p.img.src = item.url; return; }
+      p.exr = exrStateFor(info);
+      applyExr(p, true);
+      if (V.panes[V.active] === p) updateExrBar();
+    });
+    return;
+  }
   p.img.src = item.url;
 }
 
 // ---------------- EXR 레이어·채널·노출 ----------------
+// 고른 레이어·채널·노출은 다음/이전 이미지로 넘어가도 유지 (시퀀스 보기). 뷰어를 닫으면 처음으로.
 const exrLayerCache = new Map(); // 경로 → { layers, default }
+const exrImgCache = new Map();   // "경로|레이어|채널|노출" → 그림 주소(blob). 최근 8장
 let exrTimer = 0;
 function exrPane() { const p = V.panes[V.active]; return p && p.item && p.item.ext === 'exr' ? p : null; }
 function exrDefault(info) { return info.default ?? ''; }
+function exrIsDefault(info, st) { return !st || (st.layer === exrDefault(info) && !st.ch && !st.exp); }
+
+async function exrInfo(path) {
+  if (exrLayerCache.has(path)) return exrLayerCache.get(path);
+  let info = null;
+  try { info = await api.exrLayers(path); } catch { info = null; }
+  exrLayerCache.set(path, info);
+  return info;
+}
+
+// 이 파일에서 쓸 설정: 유지 중인 설정(V.exrSticky)이 이 파일에도 맞으면 그것, 아니면 기본
+function exrStateFor(info) {
+  const def = { layer: exrDefault(info), ch: '', exp: 0 };
+  const s = V.exrSticky;
+  if (!s) return def;
+  const l = info.layers.find((x) => x.name === s.layer);
+  if (!l) return def;
+  return { layer: s.layer, ch: l.channels.includes(s.ch) ? s.ch : '', exp: s.exp };
+}
+
+function exrKey(path, st) { return `${path}|${st.layer}|${st.ch}|${st.exp}`; }
+
+async function exrImage(path, st) {
+  const key = exrKey(path, st);
+  let hit = exrImgCache.get(key);
+  if (hit) { exrImgCache.delete(key); exrImgCache.set(key, hit); return hit; }
+  hit = (async () => {
+    const buf = await api.exrLayerImage(path, st.layer, st.ch, Number(st.exp));
+    return URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
+  })();
+  exrImgCache.set(key, hit);
+  hit.catch(() => exrImgCache.delete(key));
+  while (exrImgCache.size > 8) {
+    const [k, v] = exrImgCache.entries().next().value;
+    exrImgCache.delete(k);
+    v.then((u) => setTimeout(() => URL.revokeObjectURL(u), 5000)).catch(() => {});
+  }
+  return hit;
+}
+
+function exrClearCache() {
+  for (const v of exrImgCache.values()) v.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+  exrImgCache.clear();
+}
 
 async function updateExrBar() {
   const bar = $('#vExr');
   const p = exrPane();
   if (!p) { bar.classList.add('hidden'); return; }
   const item = p.item;
-  let info = exrLayerCache.get(item.path);
-  if (!info) {
-    try { info = await api.exrLayers(item.path); } catch { info = null; }
-    exrLayerCache.set(item.path, info);
-  }
+  const info = await exrInfo(item.path);
   if (exrPane() !== p || p.item !== item) return;
-  // 레이어가 하나뿐이고 채널도 RGBA뿐이면 노출·채널만
   if (!info || !info.layers.length) { bar.classList.add('hidden'); return; }
-  const st = p.exr || (p.exr = { layer: exrDefault(info), ch: '', exp: 0 });
+  const st = p.exr || (p.exr = exrStateFor(info));
   const sel = $('#exrLayer');
   sel.innerHTML = info.layers.map((l) => {
     const label = l.name === '' ? 'RGBA (기본)' : l.name + (l.name === info.default ? ' (기본)' : '');
@@ -864,64 +919,80 @@ async function updateExrBar() {
   bar.classList.remove('hidden');
 }
 
-async function applyExr(p) {
+// first: 이 칸에 이 이미지를 처음 띄우는 경우(맞춤 계산 필요)
+async function applyExr(p, first) {
   const item = p.item;
   const st = p.exr;
   if (!item || !st) return;
-  const info = exrLayerCache.get(item.path);
+  const info = await exrInfo(item.path);
+  if (p.item !== item) return;
   const token = (p.exrToken = (p.exrToken || 0) + 1);
-  const keep = () => {
-    p.img.onload = () => { if (p.item === item) p.img.style.opacity = '1'; };
-    p.img.onerror = null;
+  const setSrc = (url) => {
+    if (!first) {
+      // 같은 이미지에서 레이어만 바꿈: 확대·위치 그대로
+      p.img.onload = () => { if (p.item === item) p.img.style.opacity = '1'; };
+      p.img.onerror = null;
+    }
+    p.img.src = url;
   };
-  // 기본 레이어·전체 채널·노출 0이면 원래 그림으로
-  if (info && st.layer === exrDefault(info) && !st.ch && !st.exp) {
-    if (p.exrUrl) { URL.revokeObjectURL(p.exrUrl); p.exrUrl = null; }
-    keep(); p.img.src = item.url;
-    return;
-  }
+  if (!info || exrIsDefault(info, st)) { setSrc(item.url); return; }
   const busy = setTimeout(() => $('#exrBusy').classList.remove('hidden'), 250);
   try {
-    const buf = await api.exrLayerImage(item.path, st.layer, st.ch, Number(st.exp));
+    const url = await exrImage(item.path, st);
     if (token !== p.exrToken || p.item !== item) return;
-    const url = URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
-    if (p.exrUrl) URL.revokeObjectURL(p.exrUrl);
-    p.exrUrl = url;
-    keep(); p.img.src = url;
+    setSrc(url);
   } catch (e) {
-    if (token === p.exrToken) toast('레이어를 열 수 없습니다: ' + esc(String(e)));
+    if (token !== p.exrToken) return;
+    toast('레이어를 열 수 없습니다: ' + esc(String(e)));
+    if (first) setSrc(item.url);
   } finally {
     clearTimeout(busy);
     if (token === p.exrToken) $('#exrBusy').classList.add('hidden');
   }
 }
 
+// 다음 장을 같은 설정으로 미리 만들어 둠 (시퀀스 넘길 때 기다리지 않게)
+async function exrPrefetch(item) {
+  if (!item || item.ext !== 'exr' || !V.exrSticky) return;
+  const info = await exrInfo(item.path);
+  if (!info) return;
+  const st = exrStateFor(info);
+  if (!exrIsDefault(info, st)) exrImage(item.path, st).catch(() => {});
+}
+
 function resetExr(p) {
-  if (p.exrUrl) { URL.revokeObjectURL(p.exrUrl); p.exrUrl = null; }
   p.exr = null; p.exrToken = (p.exrToken || 0) + 1;
+}
+
+// 사용자가 바꾼 설정을 기억 (기본으로 돌아가면 잊음)
+function exrRemember(p) {
+  const info = exrLayerCache.get(p.item.path);
+  V.exrSticky = info && !exrIsDefault(info, p.exr) ? { ...p.exr } : null;
+  clearTimeout(exrRemember.t);
+  exrRemember.t = setTimeout(() => exrPrefetch(V.list[V.idx + V.n]), 400); // 다음 장 미리
 }
 
 $('#exrLayer').addEventListener('change', (e) => {
   const p = exrPane(); if (!p || !p.exr) return;
   p.exr.layer = e.target.value; p.exr.ch = '';
-  updateExrBar(); applyExr(p);
+  exrRemember(p); updateExrBar(); applyExr(p);
   e.target.blur(); // 키보드(←→ 등)가 다시 뷰어로 가게
 });
 $('#exrCh').addEventListener('click', (e) => {
   const b = e.target.closest('button'); const p = exrPane();
   if (!b || !p || !p.exr) return;
-  p.exr.ch = b.dataset.ch; updateExrBar(); applyExr(p);
+  p.exr.ch = b.dataset.ch; exrRemember(p); updateExrBar(); applyExr(p);
 });
 $('#exrExp').addEventListener('input', (e) => {
   const p = exrPane(); if (!p || !p.exr) return;
-  p.exr.exp = Number(e.target.value);
+  p.exr.exp = Number(e.target.value); exrRemember(p);
   $('#exrExpV').textContent = (p.exr.exp > 0 ? '+' : '') + p.exr.exp;
   clearTimeout(exrTimer); exrTimer = setTimeout(() => applyExr(p), 120);
 });
 $('#exrExp').addEventListener('change', (e) => e.target.blur());
 $('#exrExpReset').addEventListener('click', () => {
   const p = exrPane(); if (!p || !p.exr) return;
-  p.exr.exp = 0; updateExrBar(); applyExr(p);
+  p.exr.exp = 0; exrRemember(p); updateExrBar(); applyExr(p);
 });
 ['#exrLayer', '#exrExp'].forEach((q) => $(q).addEventListener('keydown', (e) => e.stopPropagation()));
 

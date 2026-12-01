@@ -98,7 +98,9 @@ struct Planes {
     data: Vec<Vec<f32>>,
 }
 
-static LAST: Mutex<Option<Planes>> = Mutex::new(None);
+/// 최근 레이어 2개 기억 (지금 프레임 + 미리 읽은 다음 프레임)
+static LAST: Mutex<Vec<std::sync::Arc<Planes>>> = Mutex::new(Vec::new());
+const KEEP: usize = 2;
 
 fn load(path: &Path, layer: &str, chans: &[String]) -> Result<Planes, String> {
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok()
@@ -184,15 +186,27 @@ fn kind_of(layer: &str, chans: &[String]) -> Kind {
 pub fn render(path: &Path, layer: &str, channel: Option<&str>, exposure: f32) -> Result<RgbaImage, String> {
     let all = layers(path)?;
     let chans = all.iter().find(|l| l.name == layer).ok_or("레이어를 찾지 못했습니다")?.channels.clone();
-    let mut guard = LAST.lock().map_err(|_| "잠금 오류")?;
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
     let key = (path.to_string_lossy().into_owned(), layer.to_string(), mtime);
-    if guard.as_ref().map(|p| p.key != key).unwrap_or(true) {
-        *guard = None; // 이전 레이어 메모리를 먼저 비운다
-        *guard = Some(load(path, layer, &chans)?);
+    // 잠금은 잠깐만: 푸는 동안(0.2~1초) 다른 요청을 막지 않게
+    let hit = LAST.lock().map_err(|_| "잠금 오류")?.iter().find(|p| p.key == key).cloned();
+    let planes = match hit {
+        Some(p) => p,
+        None => {
+            let p = std::sync::Arc::new(load(path, layer, &chans)?);
+            let mut g = LAST.lock().map_err(|_| "잠금 오류")?;
+            g.retain(|x| x.key != key);
+            g.insert(0, p.clone());
+            g.truncate(KEEP);
+            p
+        }
+    };
+    // 가장 최근에 쓴 것을 앞으로
+    if let Ok(mut g) = LAST.lock() {
+        if let Some(i) = g.iter().position(|x| x.key == key) { let x = g.remove(i); g.insert(0, x); }
     }
-    draw(guard.as_ref().unwrap(), &all, layer, channel, exposure)
+    draw(&planes, &all, layer, channel, exposure)
 }
 
 /// 기억하지 않고 한 번만 (썸네일·기본 보기용)
@@ -268,7 +282,7 @@ fn draw(p: &Planes, all: &[Layer], layer: &str, channel: Option<&str>, exposure:
 /// 메모리 비우기 (뷰어를 닫거나 다른 파일로 갈 때)
 pub fn forget() {
     if let Ok(mut g) = LAST.lock() {
-        *g = None;
+        g.clear();
     }
 }
 

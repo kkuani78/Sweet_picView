@@ -16,6 +16,7 @@ ACDSee 스타일의 사내용 이미지 뷰어 (Windows). Tauri 기반이라 설
   - 이미지를 끌면: 창 안에 다 보일 땐 창 이동, 확대해서 넘칠 땐 이미지 이동 (Ctrl+끌기는 항상 창 이동, 최대화 상태에선 Ctrl+끌기만)
 - **이미지 더블클릭으로 열기**: 설치 시 이미지 형식이 연결되며, 이미 켜져 있으면 같은 창에서 열림
 - **지원 형식**: JPG · PNG · GIF · WebP · BMP · AVIF · ICO · SVG · TIFF · TGA · EXR · PSD/PSB · IFF(Maya, Amiga) · HEIC/HEIF · RAW(CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF, SRW 등) · 클립스튜디오(CLIP)
+  - EXR은 레이어(AOV)·채널(R/G/B/A)·노출을 골라 볼 수 있음 (V-Ray, Blender 멀티레이어 포함)
   - RAW는 카메라 내장 미리보기 사용, CLIP은 파일에 든 미리보기 사용(보통 원본의 1/4 크기, 원본 캔버스 크기는 정보 패널에 표시), HEIC는 Windows의 "HEIF 이미지 확장"·"HEVC 비디오 확장" 필요
   - 변환 결과는 임시 폴더(`%TEMP%\sweetpicview-cache`)에 캐시, 14일 지나면 자동 삭제
 - **일괄 리사이즈**: 비율/긴 변/가로/세로/영역 맞추기, 원본 형식·JPG·PNG, 하위 폴더·다른 폴더·덮어쓰기

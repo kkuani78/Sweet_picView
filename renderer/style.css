@@ -232,3 +232,20 @@ input[type=range] { width: 110px; accent-color: var(--accent); }
 .fav-btn.on { color: #f0b54a; border-color: #7a5a1e; }
 
 .toast .t-notes { margin: 6px 0 2px; padding-left: 18px; font-size: 12.5px; color: #c9ced8; line-height: 1.5; }
+
+/* EXR 레이어·채널·노출 */
+#vExr { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: rgba(30,32,38,.92); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 13px; box-shadow: 0 8px 30px rgba(0,0,0,.5); transition: opacity .25s; white-space: nowrap; }
+#viewer.idle #vExr { opacity: 0; }
+#viewer.info #vExr { left: calc(50% - 160px); }
+#vExr select { appearance: none; -webkit-appearance: none; background: #23262d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23aab'/%3E%3C/svg%3E") no-repeat right 8px center; padding-right: 24px !important; color: #e6e8ec; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; max-width: 260px; font-size: 13px; }
+#vExr select option { background: #23262d; color: #e6e8ec; }
+#vExr .exr-ch { display: flex; gap: 2px; }
+#vExr .exr-ch button { min-width: 30px; padding: 4px 6px; background: transparent; color: #c9ced8; border: 1px solid transparent; border-radius: 6px; cursor: pointer; font-size: 12px; }
+#vExr .exr-ch button:hover { background: rgba(255,255,255,.08); }
+#vExr .exr-ch button.on { background: var(--accent, #3b82f6); color: #fff; }
+#vExr .exr-ch button[data-ch="R"].on { background: #c0392b; } #vExr .exr-ch button[data-ch="G"].on { background: #27ae60; } #vExr .exr-ch button[data-ch="B"].on { background: #2e6fd8; }
+#vExr .exr-exp { display: flex; align-items: center; gap: 6px; color: #c9ced8; }
+#vExr .exr-exp input { width: 120px; }
+#vExr .exr-exp b { min-width: 30px; text-align: right; font-weight: 500; }
+#vExr .exr-exp .vbtn { padding: 2px 6px; }
+#exrBusy { color: #f5c26b; }

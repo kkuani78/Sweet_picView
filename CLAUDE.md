@@ -14,6 +14,7 @@
 - `src-tauri/src/main.rs` — 명령(폴더 목록, 파일 읽기/저장, 이미지·썸네일 전달 프로토콜, 업데이트, 창 관리)
 - `src-tauri/src/convert.rs` — 특수 형식(TIFF·TGA·EXR·PSD·IFF·RAW·HEIC·CLIP) 변환 + 캐시
 - `src-tauri/src/clip.rs` — 클립스튜디오 파일의 내장 미리보기 읽기 (SQLite 라이브러리 없이 필요한 표만 직접 읽음)
+- `src-tauri/src/exrview.rs` — EXR 레이어 목록(헤더만)·레이어/채널/노출 그림 만들기 (마지막 레이어만 메모리에 기억)
 - `src-tauri/src/depth.rs` — 이미지 비트 수(색 깊이), 파일 헤더만 읽음
 - `src-tauri/src/thumbs.rs` — 빠른 썸네일 (Windows 탐색기 썸네일 → JPEG 축소 디코드 → 일반 디코드)
 - `src-tauri/src/tools.rs` — 리사이즈, 이름 바꾸기, 이동/복사

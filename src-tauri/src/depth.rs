@@ -152,20 +152,36 @@ fn exr<R: Read>(r: &mut R) -> Option<String> {
         let size = i32::from_le_bytes(buf.get(j..j + 4)?.try_into().ok()?) as usize;
         let val = buf.get(j + 4..j + 4 + size)?;
         if name == "channels" {
-            let (mut k, mut count, mut max_bits, mut float) = (0, 0u32, 0u32, false);
+            // 채널 목록: (전체 이름, 비트, 실수 여부)
+            let mut list: Vec<(String, u32, bool)> = Vec::new();
+            let mut k = 0;
             while k < val.len() && val[k] != 0 {
-                let (_cn, nk) = cstr(val, k)?;
+                let (cn, nk) = cstr(val, k)?;
                 let t = i32::from_le_bytes(val.get(nk..nk + 4)?.try_into().ok()?);
-                let bits = if t == 1 { 16 } else { 32 };
-                float |= t != 0;
-                max_bits = max_bits.max(bits);
-                count += 1;
+                list.push((cn, if t == 1 { 16 } else { 32 }, t != 0));
                 k = nk + 16;
             }
-            if count == 0 {
+            if list.is_empty() {
                 return None;
             }
-            return Some(describe(kind_of(count.min(4)), count, max_bits, float));
+            // 대표 레이어(기본 RGBA → Blender Image/Combined)의 채널로 계산, 레이어가 여럿이면 전체 채널 수도
+            let is_rgba = |c: &str| matches!(c, "R" | "G" | "B" | "A");
+            let split = |n: &str| match n.rfind('.') { Some(i) => (n[..i].to_string(), n[i + 1..].to_string()), None => (String::new(), n.to_string()) };
+            let mut main: Vec<&(String, u32, bool)> = list.iter().filter(|c| { let (l, ch) = split(&c.0); l.is_empty() && is_rgba(&ch) }).collect();
+            if main.is_empty() {
+                for want in ["image", "combined", "beauty", "rgba"] {
+                    main = list.iter().filter(|c| { let (l, ch) = split(&c.0); l.rsplit('.').next().unwrap_or("").eq_ignore_ascii_case(want) && is_rgba(&ch) }).collect();
+                    if !main.is_empty() { break; }
+                }
+            }
+            if main.is_empty() {
+                main = list.iter().take(4).collect();
+            }
+            let count = main.len() as u32;
+            let bits = main.iter().map(|c| c.1).max().unwrap_or(32);
+            let float = main.iter().any(|c| c.2);
+            let base = describe(kind_of(count.min(4)), count, bits, float);
+            return Some(if list.len() > main.len() { format!("{base} · 전체 {}채널", list.len()) } else { base });
         }
         i = j + 4 + size;
     }

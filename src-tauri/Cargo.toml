@@ -1,6 +1,6 @@
 [package]
 name = "sweet-picview"
-version = "1.7.2"
+version = "1.8.0"
 description = "Sweet picView 이미지 뷰어"
 edition = "2021"
 
@@ -22,6 +22,8 @@ percent-encoding = "2"
 kamadak-exif = "0.6"
 jpeg-decoder = { version = "0.3", default-features = false }
 spv-dragout = { path = "dragout" }
+# EXR 레이어 보기 (image가 이미 쓰는 부품, 추가 크기 거의 없음)
+exr = { version = "1.74", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "tga", "exr", "gif", "bmp", "webp", "ico"] }
 
 [target.'cfg(windows)'.dependencies]

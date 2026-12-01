@@ -97,6 +97,12 @@
     <span id="vName"></span>
     <span id="vCounter"></span>
   </div>
+  <div id="vExr" class="hidden">
+    <select id="exrLayer" title="EXR 레이어"></select>
+    <span id="exrCh" class="exr-ch" title="채널 하나만 흑백으로 보기"></span>
+    <span class="exr-exp" title="노출 (스톱)">노출 <input type="range" id="exrExp" min="-6" max="6" step="0.5" value="0"><b id="exrExpV">0</b><button class="vbtn" id="exrExpReset" title="노출 0으로">↺</button></span>
+    <span id="exrBusy" class="hidden">레이어 읽는 중…</span>
+  </div>
   <div id="vBar">
     <button class="vbtn" data-act="zoomOut" title="축소 (- 키)">－</button>
     <span id="vZoom">100%</span>

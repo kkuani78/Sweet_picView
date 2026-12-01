@@ -744,6 +744,9 @@ function openViewerWithItems(items, start) {
 
 function closeViewer() {
   stopSlideshow();
+  V.panes.forEach(resetExr);
+  $('#vExr').classList.add('hidden');
+  api.exrForget().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $('#viewer').classList.add('hidden');
   const cur = V.list[V.idx + V.active];
@@ -787,6 +790,7 @@ function showPage(i) {
 }
 
 function loadPane(p, item) {
+  resetExr(p);
   p.item = item;
   p.nw = 0; p.nh = 0;
   p.z = 1; p.tx = 0; p.ty = 0; p.isFit = true; p.wantActual = false;
@@ -821,6 +825,105 @@ function loadPane(p, item) {
   };
   p.img.src = item.url;
 }
+
+// ---------------- EXR 레이어·채널·노출 ----------------
+const exrLayerCache = new Map(); // 경로 → { layers, default }
+let exrTimer = 0;
+function exrPane() { const p = V.panes[V.active]; return p && p.item && p.item.ext === 'exr' ? p : null; }
+function exrDefault(info) { return info.default ?? ''; }
+
+async function updateExrBar() {
+  const bar = $('#vExr');
+  const p = exrPane();
+  if (!p) { bar.classList.add('hidden'); return; }
+  const item = p.item;
+  let info = exrLayerCache.get(item.path);
+  if (!info) {
+    try { info = await api.exrLayers(item.path); } catch { info = null; }
+    exrLayerCache.set(item.path, info);
+  }
+  if (exrPane() !== p || p.item !== item) return;
+  // 레이어가 하나뿐이고 채널도 RGBA뿐이면 노출·채널만
+  if (!info || !info.layers.length) { bar.classList.add('hidden'); return; }
+  const st = p.exr || (p.exr = { layer: exrDefault(info), ch: '', exp: 0 });
+  const sel = $('#exrLayer');
+  sel.innerHTML = info.layers.map((l) => {
+    const label = l.name === '' ? 'RGBA (기본)' : l.name + (l.name === info.default ? ' (기본)' : '');
+    return `<option value="${esc(l.name)}">${esc(label)} · ${esc(l.channels.join(''))}</option>`;
+  }).join('');
+  sel.value = st.layer;
+  sel.classList.toggle('hidden', info.layers.length < 2);
+  const layer = info.layers.find((l) => l.name === st.layer) || info.layers[0];
+  const chs = layer.channels.length > 1 ? ['', ...layer.channels] : [];
+  $('#exrCh').innerHTML = chs.map((c) => `<button data-ch="${esc(c)}" class="${c === st.ch ? 'on' : ''}">${c ? esc(c) : '전체'}</button>`).join('');
+  // 노출은 색 레이어에서만 (노말·Z 같은 데이터 레이어는 값 범위로 자동 표시)
+  const isColor = layer.channels.some((c) => c === 'R' || c === 'G' || c === 'B') && !/normal/i.test(layer.name);
+  $('#vExr .exr-exp').classList.toggle('hidden', !isColor);
+  $('#exrExp').value = st.exp;
+  $('#exrExpV').textContent = (st.exp > 0 ? '+' : '') + st.exp;
+  bar.classList.remove('hidden');
+}
+
+async function applyExr(p) {
+  const item = p.item;
+  const st = p.exr;
+  if (!item || !st) return;
+  const info = exrLayerCache.get(item.path);
+  const token = (p.exrToken = (p.exrToken || 0) + 1);
+  const keep = () => {
+    p.img.onload = () => { if (p.item === item) p.img.style.opacity = '1'; };
+    p.img.onerror = null;
+  };
+  // 기본 레이어·전체 채널·노출 0이면 원래 그림으로
+  if (info && st.layer === exrDefault(info) && !st.ch && !st.exp) {
+    if (p.exrUrl) { URL.revokeObjectURL(p.exrUrl); p.exrUrl = null; }
+    keep(); p.img.src = item.url;
+    return;
+  }
+  const busy = setTimeout(() => $('#exrBusy').classList.remove('hidden'), 250);
+  try {
+    const buf = await api.exrLayerImage(item.path, st.layer, st.ch, Number(st.exp));
+    if (token !== p.exrToken || p.item !== item) return;
+    const url = URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
+    if (p.exrUrl) URL.revokeObjectURL(p.exrUrl);
+    p.exrUrl = url;
+    keep(); p.img.src = url;
+  } catch (e) {
+    if (token === p.exrToken) toast('레이어를 열 수 없습니다: ' + esc(String(e)));
+  } finally {
+    clearTimeout(busy);
+    if (token === p.exrToken) $('#exrBusy').classList.add('hidden');
+  }
+}
+
+function resetExr(p) {
+  if (p.exrUrl) { URL.revokeObjectURL(p.exrUrl); p.exrUrl = null; }
+  p.exr = null; p.exrToken = (p.exrToken || 0) + 1;
+}
+
+$('#exrLayer').addEventListener('change', (e) => {
+  const p = exrPane(); if (!p || !p.exr) return;
+  p.exr.layer = e.target.value; p.exr.ch = '';
+  updateExrBar(); applyExr(p);
+  e.target.blur(); // 키보드(←→ 등)가 다시 뷰어로 가게
+});
+$('#exrCh').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); const p = exrPane();
+  if (!b || !p || !p.exr) return;
+  p.exr.ch = b.dataset.ch; updateExrBar(); applyExr(p);
+});
+$('#exrExp').addEventListener('input', (e) => {
+  const p = exrPane(); if (!p || !p.exr) return;
+  p.exr.exp = Number(e.target.value);
+  $('#exrExpV').textContent = (p.exr.exp > 0 ? '+' : '') + p.exr.exp;
+  clearTimeout(exrTimer); exrTimer = setTimeout(() => applyExr(p), 120);
+});
+$('#exrExp').addEventListener('change', (e) => e.target.blur());
+$('#exrExpReset').addEventListener('click', () => {
+  const p = exrPane(); if (!p || !p.exr) return;
+  p.exr.exp = 0; updateExrBar(); applyExr(p);
+});
+['#exrLayer', '#exrExp'].forEach((q) => $(q).addEventListener('keydown', (e) => e.stopPropagation()));
 
 function updatePaneCheck(p) {
   const lb = p.el.querySelector('.plabel');
@@ -887,6 +990,7 @@ function actualSize(pane) {
 function markActive() {
   V.panes.forEach((p, k) => p.el.classList.toggle('active', k === V.active));
   updateViewerSelBtn();
+  updateExrBar();
 }
 
 function activeItem() { return V.list[V.idx + V.active]; }

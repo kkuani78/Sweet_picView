@@ -18,6 +18,7 @@ function openTool(mode, title, okLabel, html) {
   $('#toolTitle').textContent = title;
   $('#toolOk').textContent = okLabel;
   $('#toolBody').innerHTML = html;
+  const box = $('#toolModal .tool-dlg'); if (box) box.classList.toggle('wide', mode === 'watermark');
   $('#toolMsg').textContent = ''; $('#toolMsg').className = 'tool-msg';
   $('#toolProgress').classList.add('hidden');
   setToolBusy(false);
@@ -30,7 +31,7 @@ function toolMsg(t, err) { const m = $('#toolMsg'); m.textContent = t || ''; m.c
 $('#toolClose').onclick = closeTool;
 $('#toolCancel').onclick = closeTool;
 $('#toolModal').addEventListener('mousedown', (e) => { if (e.target.id === 'toolModal') closeTool(); });
-$('#toolOk').onclick = () => (tool.mode === 'resize' ? runResize() : runRename());
+$('#toolOk').onclick = () => (tool.mode === 'resize' ? runResize() : tool.mode === 'watermark' ? window.SpvWatermark.run() : runRename());
 document.addEventListener('keydown', (e) => {
   if ($('#toolModal').classList.contains('hidden')) return;
   if (e.key === 'Escape') closeTool();
@@ -38,6 +39,25 @@ document.addEventListener('keydown', (e) => {
 });
 $('#btnResize').onclick = () => openResize();
 $('#btnRename').onclick = () => openRename();
+
+// 워터마크: 처음 쓸 때만 불러옴
+let wmLib = null;
+function loadWmLib() {
+  if (window.SpvWatermark) return Promise.resolve();
+  if (!wmLib) {
+    wmLib = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'watermark.js';
+      sc.onload = resolve;
+      sc.onerror = () => { wmLib = null; reject(new Error('워터마크 기능을 불러오지 못했습니다')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return wmLib;
+}
+$('#btnWatermark').onclick = async () => {
+  try { await loadWmLib(); window.SpvWatermark.open(); } catch (e) { toast(esc(e.message), { error: true }); }
+};
 
 // ======================= 리사이즈 =======================
 function openResize() {
@@ -350,7 +370,6 @@ async function reloadKeepSelection(map) {
   gridWrap.scrollTop = top;
 }
 
-function refreshTreeNode() { /* 폴더 트리는 다음에 펼칠 때 갱신됨 */ }
 
 
 // ======================= 업데이트 =======================
@@ -547,7 +566,9 @@ async function runTransfer() {
   if (o.mode === 'move' && ok.length) actions.push({ label: '되돌리기', run: () => undoMove(ok) });
   toast(msg, { ms: 15000, error: !ok.length && !skipped.length, actions });
   if (o.mode === 'move' || o.dest === state.folder || dirOf(o.dest + '/x') === dirOf(state.folder + '/x')) await reloadKeepSelection(new Map());
-  refreshTreeNode();
+  // 새 폴더로 보냈으면 그 부모 폴더, 그리고 지금 폴더를 트리에서 다시 읽기
+  refreshTreeNode(o.dest.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, ''));
+  refreshTreeNode(state.folder);
 }
 
 // 이동 되돌리기: 원래 폴더로 다시 이동
@@ -570,4 +591,4 @@ async function undoMove(done) {
 }
 
 $('#btnMove').onclick = () => openTransfer();
-$('#toolOk').onclick = () => (tool.mode === 'resize' ? runResize() : tool.mode === 'transfer' ? runTransfer() : runRename());
+$('#toolOk').onclick = () => (tool.mode === 'resize' ? runResize() : tool.mode === 'transfer' ? runTransfer() : tool.mode === 'watermark' ? window.SpvWatermark.run() : runRename());

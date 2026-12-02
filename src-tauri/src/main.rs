@@ -5,6 +5,7 @@ mod clip;
 mod convert;
 mod depth;
 mod exrview;
+mod watermark;
 mod tools;
 mod thumbs;
 #[cfg(windows)]
@@ -791,6 +792,7 @@ fn main() {
             exr_layer_image,
             exr_forget,
             seq_frame,
+            watermark::watermark_images,
             pick_folder_for,
             app_version,
             open_board,

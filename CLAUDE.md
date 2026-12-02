@@ -19,7 +19,7 @@
 - `src-tauri/src/thumbs.rs` — 빠른 썸네일 (Windows 탐색기 썸네일 → JPEG 축소 디코드 → 일반 디코드)
 - `src-tauri/src/tools.rs` — 리사이즈, 이름 바꾸기, 이동/복사
 - `src-tauri/src/wic.rs` — Windows 전용 (WIC, 탐색기 썸네일)
-- `renderer/` — 화면 (`app.js` 뷰어, `tools.js` 대화상자, `board.*` 레퍼런스 보드, `api.js` 백엔드 연결)
+- `renderer/` — 화면 (`app.js` 뷰어, `tools.js` 대화상자, `board.*` 레퍼런스 보드, `seq.*` 시퀀스 재생(쓸 때만 불러옴), `api.js` 백엔드 연결)
 
 ## 규칙
 - 화면 문구는 한국어, 쉬운 말로.

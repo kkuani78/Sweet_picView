@@ -548,6 +548,38 @@ async fn exr_layer_image(path: String, layer: String, channel: Option<String>, e
     Ok(tauri::ipc::Response::new(out))
 }
 
+/// 시퀀스 재생용 한 프레임: 앞 8바이트(가로·세로, little-endian) + RGBA 픽셀.
+/// max_w보다 크면 줄인다(프록시). EXR은 레이어·채널·노출 적용, 그 밖의 형식은 일반 디코드
+#[tauri::command]
+async fn seq_frame(path: String, layer: Option<String>, channel: Option<String>, exposure: f32, max_w: u32) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let img = if ext == "exr" {
+            exrview::render_frame(p, layer.as_deref(), channel.as_deref(), exposure)?
+        } else if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "jpe" | "bmp" | "gif" | "webp") {
+            image::ImageReader::open(p).map_err(|e| e.to_string())?
+                .with_guessed_format().map_err(|e| e.to_string())?
+                .decode().map_err(|e| e.to_string())?.to_rgba8()
+        } else {
+            convert::decode_full(p, &ext)?
+        };
+        let img = if max_w > 0 && img.width() > max_w {
+            let h = ((img.height() as u64 * max_w as u64) / img.width() as u64).max(1) as u32;
+            image::imageops::thumbnail(&img, max_w, h)
+        } else {
+            img
+        };
+        let mut out = Vec::with_capacity(8 + img.as_raw().len());
+        out.extend_from_slice(&img.width().to_le_bytes());
+        out.extend_from_slice(&img.height().to_le_bytes());
+        out.extend_from_slice(img.as_raw());
+        Ok(tauri::ipc::Response::new(out))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 뷰어를 닫으면 EXR 레이어 메모리 비우기
 #[tauri::command]
 async fn exr_forget() {
@@ -758,6 +790,7 @@ fn main() {
             exr_layers,
             exr_layer_image,
             exr_forget,
+            seq_frame,
             pick_folder_for,
             app_version,
             open_board,

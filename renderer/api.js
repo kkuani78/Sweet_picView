@@ -25,6 +25,7 @@
     exrLayers: (p) => inv('exr_layers', { path: p }),
     exrLayerImage: (p, layer, channel, exposure) => inv('exr_layer_image', { path: p, layer, channel: channel || null, exposure }),
     exrForget: () => inv('exr_forget'),
+    seqFrame: (p, layer, channel, exposure, maxW) => inv('seq_frame', { path: p, layer: layer ?? null, channel: channel || null, exposure: exposure || 0, maxW: maxW || 0 }),
     pickFolderFor: (start) => inv('pick_folder_for', { start: start || null }),
     resizeImages: (paths, opts) => inv('resize_images', { paths, opts }),
     renameFiles: (pairs) => inv('rename_files', { pairs }),

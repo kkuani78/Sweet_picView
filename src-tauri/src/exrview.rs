@@ -211,10 +211,21 @@ pub fn render(path: &Path, layer: &str, channel: Option<&str>, exposure: f32) ->
 
 /// 기억하지 않고 한 번만 (썸네일·기본 보기용)
 pub fn render_once(path: &Path, layer: &str) -> Result<RgbaImage, String> {
+    render_frame(path, Some(layer), None, 0.0)
+}
+
+/// 시퀀스 재생용: 기억하지 않고 한 장 (여러 장을 동시에 풀어도 서로 방해하지 않게).
+/// layer가 None이거나 이 파일에 없으면 대표 레이어로
+pub fn render_frame(path: &Path, layer: Option<&str>, channel: Option<&str>, exposure: f32) -> Result<RgbaImage, String> {
     let all = layers(path)?;
+    let layer = match layer {
+        Some(l) if all.iter().any(|x| x.name == l) => l.to_string(),
+        _ => default_layer(&all).ok_or("EXR 레이어가 없습니다")?,
+    };
     let chans = all.iter().find(|l| l.name == layer).ok_or("레이어를 찾지 못했습니다")?.channels.clone();
-    let p = load(path, layer, &chans)?;
-    draw(&p, &all, layer, None, 0.0)
+    let channel = channel.filter(|c| chans.iter().any(|x| x == c));
+    let p = load(path, &layer, &chans)?;
+    draw(&p, &all, &layer, channel, exposure)
 }
 
 fn draw(p: &Planes, all: &[Layer], layer: &str, channel: Option<&str>, exposure: f32) -> Result<RgbaImage, String> {

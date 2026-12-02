@@ -1,6 +1,6 @@
 [package]
 name = "sweet-picview"
-version = "1.8.1"
+version = "1.9.0"
 description = "Sweet picView 이미지 뷰어"
 edition = "2021"
 

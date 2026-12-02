@@ -652,6 +652,7 @@ function gridCols() {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (window.SeqPlayer && window.SeqPlayer.isOpen()) return window.SeqPlayer.key(e);
   const kk = e.key.toLowerCase();
   if ((e.ctrlKey && ['r', 'u', 'j', 'g', 'h', 's', 'n', 'w'].includes(kk)) || e.key === 'F7' || (e.key === 'F5' && !viewerOpen())) e.preventDefault();
   if (!$('#toolModal').classList.contains('hidden')) return;
@@ -1082,6 +1083,70 @@ function updateViewerTexts() {
   sob.textContent = V.selOnly ? '✓ 선택만' : '선택만';
   $('#vInfoBtn').classList.toggle('on', V.info);
   if (V.info) renderInfo();
+  updateSeqBtn();
+}
+
+// ---------------- 시퀀스 (번호로 이어진 파일) ----------------
+// "shot.0001.exr", "bg_0125.png"처럼 확장자 바로 앞 숫자만 다른 파일들을 한 시퀀스로 본다
+function seqKey(name) {
+  const m = /^(.*?)(\d+)\.([^.]+)$/.exec(name);
+  return m ? { key: (m[1] + '#.' + m[3]).toLowerCase(), num: Number(m[2]), numText: m[2] } : null;
+}
+function findSequence(item) {
+  const k = item && seqKey(item.name);
+  if (!k) return null;
+  const dirOf = (it) => it.path.slice(0, it.path.length - it.name.length);
+  const d = dirOf(item);
+  const frames = [];
+  for (const it of V.list) {
+    const s = seqKey(it.name);
+    if (s && s.key === k.key && dirOf(it) === d) frames.push({ path: it.path, name: it.name, num: s.num, numText: s.numText, w: it.w, h: it.h, item: it });
+  }
+  if (frames.length < 2) return null;
+  frames.sort((a, b) => a.num - b.num);
+  return frames;
+}
+function updateSeqBtn() {
+  const b = $('#vSeqBtn');
+  if (b) b.classList.toggle('hidden', !findSequence(activeItem()));
+}
+
+let seqLib = null;
+function loadSeqLib() {
+  if (window.SeqPlayer) return Promise.resolve();
+  if (!seqLib) {
+    seqLib = new Promise((resolve, reject) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = 'seq.css';
+      document.head.appendChild(css);
+      const sc = document.createElement('script');
+      sc.src = 'seq.js';
+      sc.onload = resolve;
+      sc.onerror = () => { seqLib = null; reject(new Error('시퀀스 재생을 불러오지 못했습니다')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return seqLib;
+}
+
+async function openSequence() {
+  const item = activeItem();
+  const frames = findSequence(item);
+  if (!frames) { toast('번호로 이어진 파일(예: shot.0001.exr)이 2장 이상 있어야 재생할 수 있어요.'); return; }
+  stopSlideshow();
+  try { await loadSeqLib(); } catch (e) { toast(esc(e.message)); return; }
+  // EXR은 지금 보고 있는 레이어·채널·노출 그대로
+  const p = V.panes[V.active];
+  const exr = item.ext === 'exr' ? (p && p.exr ? { ...p.exr } : V.exrSticky) : null;
+  window.SeqPlayer.open(frames, frames.findIndex((f) => f.path === item.path), {
+    api,
+    exr,
+    onClose: (f) => {
+      // 멈춘 프레임을 뷰어에 띄움
+      const i = f ? V.list.indexOf(f.item) : -1;
+      if (i >= 0 && V.n === 1) showPage(i);
+    },
+  });
 }
 
 function updateViewerSelBtn() {
@@ -1195,6 +1260,7 @@ function viewerAction(act) {
     }
     case 'info': toggleInfo(); break;
     case 'slideshow': V.show ? stopSlideshow() : startSlideshow(); break;
+    case 'seq': openSequence(); break;
     case 'full': document.fullscreenElement ? document.exitFullscreen() : $('#viewer').requestFullscreen(); break;
     case 'close': closeViewer(); break;
   }
@@ -1241,6 +1307,7 @@ function viewerKey(e) {
   else if (low === 'o') viewerAction('selOnly');
   else if (low === 'f' || k === 'F11') { e.preventDefault(); viewerAction('full'); }
   else if (k === 'F5') { e.preventDefault(); viewerAction('slideshow'); }
+  else if (low === 'p') viewerAction('seq');
   pokeIdle();
 }
 

@@ -257,3 +257,22 @@ input[type=range] { width: 110px; accent-color: var(--accent); }
 .wm-right { width: 420px; flex: none; text-align: center; position: sticky; top: 0; }
 .wm-right canvas { max-width: 100%; background: repeating-conic-gradient(#2a2d34 0 25%, #23262d 0 50%) 0 0 / 16px 16px; border: 1px solid var(--line); border-radius: 6px; }
 .wm-left input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; vertical-align: middle; }
+
+/* 창이 좁을 때 툴바 정리: 글자를 줄이고 아이콘만 (마우스를 올리면 설명이 보임) */
+#toolbar, #actionbar { flex-wrap: wrap; row-gap: 6px; }
+#toolbar .btn, #actionbar .btn, .sel-info, .chk, .seg { white-space: nowrap; }
+#pathBar { min-width: 140px; }
+#actionbar .tb-group { flex-wrap: wrap; row-gap: 6px; }
+#actionbar .tb-group:last-child { margin-left: auto; }
+@media (max-width: 1450px) { #actionbar .hint { display: none; } .seg-lbl { display: none; } }
+@media (max-width: 1250px) {
+  #toolbar .tx, #actionbar .tx { display: none; }
+  #thumbSize { width: 90px; }
+  .search { width: 130px; }
+}
+@media (max-width: 950px) {
+  #thumbSize { width: 60px; }
+  .search { width: 100px; }
+  #toolbar, #actionbar { gap: 6px; padding: 6px 8px; }
+  .tb-group { gap: 4px; }
+}

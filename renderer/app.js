@@ -102,8 +102,21 @@ function makeNode(label, p, depth, icon = '📁') {
     tw.textContent = open ? '▼' : '▶';
   }
   row._open = () => toggle(true);
+  // 하위 폴더 다시 읽기 (새로 만든 폴더 반영). 펼쳐져 있던 하위 폴더는 다시 펼침
+  row._reload = async () => {
+    if (!loaded && !loading) return;
+    await loading;
+    const res = await api.listDir(p, { dirsOnly: true });
+    if (res.error) return;
+    const openKids = new Set([...kids.querySelectorAll('.node')].filter((n) => n.nextElementSibling && !n.nextElementSibling.classList.contains('hidden')).map((n) => normPath(n.dataset.path)));
+    kids.innerHTML = '';
+    tw.classList.toggle('none', !res.dirs.length);
+    for (const d of res.dirs) kids.appendChild(makeNode(d.name, d.path, depth + 1));
+    for (const n of kids.querySelectorAll(':scope > div > .node')) if (openKids.has(normPath(n.dataset.path))) n._open();
+    markTreeActive();
+  };
   tw.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
-  row.addEventListener('click', () => { openFolder(p, null, { fromTree: true }); toggle(true); });
+  row.addEventListener('click', () => { openFolder(p, null, { fromTree: true }); if (loaded) row._reload(); else toggle(true); kids.classList.remove('hidden'); tw.textContent = '▼'; });
   row.addEventListener('dblclick', (e) => { e.stopPropagation(); });
   wrap.appendChild(row);
   wrap.appendChild(kids);
@@ -184,6 +197,15 @@ $('#tree').addEventListener('contextmenu', (e) => {
   }
   renderMenu(e.clientX, e.clientY, items);
 });
+
+// 폴더 트리에서 이 폴더(즐겨찾기 포함)의 하위 폴더를 다시 읽는다
+function refreshTreeNode(path) {
+  const target = normPath(path || state.folder || '');
+  if (!target) return;
+  for (const n of document.querySelectorAll('#tree .node')) {
+    if (normPath(n.dataset.path) === target && n._reload) n._reload().catch(() => {});
+  }
+}
 
 // 지금 연 폴더까지 왼쪽 트리를 펼친다 (즐겨찾기 말고 드라이브·특수 폴더 쪽)
 // 위 폴더들만 차례로 읽고(폴더 이름만), 다른 폴더를 열면 하던 걸 멈춘다.
@@ -1799,7 +1821,7 @@ async function goUp() { if (!state.folder) return; const p = await api.parentDir
 
 $('#btnOpen').onclick = pickFolder;
 $('#btnUp').onclick = goUp;
-$('#btnRefresh').onclick = () => openFolder(state.folder);
+$('#btnRefresh').onclick = () => { openFolder(state.folder); refreshTreeNode(state.folder); };
 $('#btnFav').onclick = () => toggleFav();
 $('#pathBar').addEventListener('keydown', (e) => { if (e.key === 'Enter') { openFolder(e.target.value.trim()); } });
 $('#search').addEventListener('input', (e) => { state.query = e.target.value; state.selected.clear(); state.focus = -1; applyView(); });

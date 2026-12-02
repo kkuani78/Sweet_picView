@@ -370,7 +370,6 @@ async function reloadKeepSelection(map) {
   gridWrap.scrollTop = top;
 }
 
-function refreshTreeNode() { /* 폴더 트리는 다음에 펼칠 때 갱신됨 */ }
 
 
 // ======================= 업데이트 =======================
@@ -567,7 +566,9 @@ async function runTransfer() {
   if (o.mode === 'move' && ok.length) actions.push({ label: '되돌리기', run: () => undoMove(ok) });
   toast(msg, { ms: 15000, error: !ok.length && !skipped.length, actions });
   if (o.mode === 'move' || o.dest === state.folder || dirOf(o.dest + '/x') === dirOf(state.folder + '/x')) await reloadKeepSelection(new Map());
-  refreshTreeNode();
+  // 새 폴더로 보냈으면 그 부모 폴더, 그리고 지금 폴더를 트리에서 다시 읽기
+  refreshTreeNode(o.dest.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, ''));
+  refreshTreeNode(state.folder);
 }
 
 // 이동 되돌리기: 원래 폴더로 다시 이동

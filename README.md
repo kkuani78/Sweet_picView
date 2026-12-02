@@ -16,6 +16,7 @@ ACDSee 스타일의 사내용 이미지 뷰어 (Windows). Tauri 기반이라 설
   - 이미지를 끌면: 창 안에 다 보일 땐 창 이동, 확대해서 넘칠 땐 이미지 이동 (Ctrl+끌기는 항상 창 이동, 최대화 상태에선 Ctrl+끌기만)
 - **이미지 더블클릭으로 열기**: 설치 시 이미지 형식이 연결되며, 이미 켜져 있으면 같은 창에서 열림
 - **지원 형식**: JPG · PNG · GIF · WebP · BMP · AVIF · ICO · SVG · TIFF · TGA · EXR · PSD/PSB · IFF(Maya, Amiga) · HEIC/HEIF · RAW(CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF, SRW 등) · 클립스튜디오(CLIP)
+  - 워터마크: 글자(Pretendard)·로고, 5가지 위치(바둑판 반복 포함), 사본 저장 · PPT·인쇄에도 적용
   - 시퀀스 재생(P): 번호로 이어진 EXR·PNG 등을 목표 fps로 재생, 실제 fps 표시, 모든 프레임/실시간 방식, 미리 읽기·메모리 한도·프록시 크기
   - EXR은 레이어(AOV)·채널(R/G/B/A)·노출을 골라 볼 수 있음 (V-Ray, Blender 멀티레이어 포함)
   - RAW는 카메라 내장 미리보기 사용, CLIP은 파일에 든 미리보기 사용(보통 원본의 1/4 크기, 원본 캔버스 크기는 정보 패널에 표시), HEIC는 Windows의 "HEIF 이미지 확장"·"HEVC 비디오 확장" 필요

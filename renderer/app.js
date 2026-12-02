@@ -1446,14 +1446,14 @@ function blobToDataURL(blob) {
 }
 
 // 회전/축소/형식변환을 적용한 이미지 데이터 (dataURL, 회전 반영된 w/h)
-async function prepareImage(item, { maxSide = 0, forPpt = false } = {}) {
+async function prepareImage(item, { maxSide = 0, forPpt = false, wm = false } = {}) {
   const r = state.rotation.get(item.path) || 0;
   const img = await loadImage(item.url);
   const nw = img.naturalWidth || 800, nh = img.naturalHeight || 600;
   const needScale = maxSide && Math.max(nw, nh) > maxSide;
   const needConvert = forPpt && !PPT_OK.has(item.ext);
   const outW = r % 180 ? nh : nw, outH = r % 180 ? nw : nh;
-  if (!r && !needScale && !needConvert) {
+  if (!r && !needScale && !needConvert && !wm) {
     if (!forPpt) return { src: item.url, w: nw, h: nh };
     const bytes = await api.readFile(item.path);
     const mime = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', gif: 'image/gif', bmp: 'image/bmp' }[item.ext] || 'application/octet-stream';
@@ -1470,6 +1470,7 @@ async function prepareImage(item, { maxSide = 0, forPpt = false } = {}) {
   ctx.translate(c.width / 2, c.height / 2);
   ctx.rotate(r * Math.PI / 180);
   ctx.drawImage(img, -nw * s / 2, -nh * s / 2, nw * s, nh * s);
+  if (wm && window.SpvWatermark) window.SpvWatermark.drawExport(ctx, c.width, c.height);
   const type = alpha ? 'image/png' : 'image/jpeg';
   return { src: c.toDataURL(type, 0.92), w: outW, h: outH };
 }
@@ -1561,7 +1562,8 @@ function readOpts() {
     margin: $('#margin').value,
     caption: $('#caption').checked,
     fill: $('#fillCell').checked,
-    optimize: $('#optimize').checked
+    optimize: $('#optimize').checked,
+    watermark: $('#wmExport').checked
   };
 }
 
@@ -1668,6 +1670,7 @@ async function doExportPpt() {
   try {
     await ensureDims(items);
     const L = computeLayout(items, o, g.W, g.H, g.margin, g.gap, g.capH);
+    if (o.watermark) { await loadWmLib(); await window.SpvWatermark.prepareExport(); }
     await loadPptLib();
     const pptx = new PptxGenJS();
     pptx.defineLayout({ name: 'PV', width: g.W, height: g.H });
@@ -1679,7 +1682,7 @@ async function doExportPpt() {
       slide.background = { color: 'FFFFFF' };
       for (const cell of cells) {
         let prep;
-        try { prep = await prepareImage(cell.item, { maxSide: o.optimize ? 2000 : 0, forPpt: true }); }
+        try { prep = await prepareImage(cell.item, { maxSide: o.optimize ? 2000 : 0, forPpt: true, wm: o.watermark }); }
         catch { prep = null; }
         if (prep) {
           const r = fitRect(cell, prep.w, prep.h, g.capH, o.fill);
@@ -1729,6 +1732,7 @@ async function doPrint() {
   try {
     await ensureDims(items);
     const L = computeLayout(items, o, g.W, g.H, g.margin, g.gap, g.capH);
+    if (o.watermark) { await loadWmLib(); await window.SpvWatermark.prepareExport(); }
     const pageSize = o.paper;
     const landscape = o.orient === 'landscape';
     let html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -1745,7 +1749,7 @@ async function doPrint() {
       html += '<div class="page">';
       for (const cell of cells) {
         let prep;
-        try { prep = await prepareImage(cell.item, {}); } catch { prep = null; }
+        try { prep = await prepareImage(cell.item, o.watermark ? { wm: true, maxSide: 3000 } : {}); } catch { prep = null; }
         if (prep) {
           const r = fitRect(cell, prep.w, prep.h, g.capH, o.fill);
           html += `<img class="im${o.fill ? ' fill' : ''}" src="${esc(prep.src)}" style="left:${r.x.toFixed(2)}mm;top:${r.y.toFixed(2)}mm;width:${r.w.toFixed(2)}mm;height:${r.h.toFixed(2)}mm">`;

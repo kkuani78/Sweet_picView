@@ -78,8 +78,8 @@ fn flatten_white(img: &RgbaImage) -> image::RgbImage {
     })
 }
 
-fn out_ext(src_ext: &str, o: &ResizeOpts, has_alpha: bool) -> &'static str {
-    match o.format.as_str() {
+pub(crate) fn out_ext_for(src_ext: &str, format: &str, has_alpha: bool) -> &'static str {
+    match format {
         "jpg" => "jpg",
         "png" => "png",
         _ => match src_ext {
@@ -95,7 +95,32 @@ fn out_ext(src_ext: &str, o: &ResizeOpts, has_alpha: bool) -> &'static str {
     }
 }
 
-fn save(img: &DynamicImage, path: &Path, ext: &str, quality: u8) -> Result<(), String> {
+fn out_ext(src_ext: &str, o: &ResizeOpts, has_alpha: bool) -> &'static str {
+    out_ext_for(src_ext, &o.format, has_alpha)
+}
+
+/// 결과 파일 경로: 원본 덮어쓰기 / 다른 폴더 / 하위 폴더 (겹치면 "이름 (2)")
+pub(crate) fn out_target(src: &Path, output: &str, subfolder: &str, folder: Option<&str>, suffix: &str, ext: &str, default_sub: &str) -> Result<PathBuf, String> {
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+    let dir = src.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+    let name = format!("{stem}{suffix}.{ext}");
+    Ok(match output {
+        "overwrite" => dir.join(&name),
+        "folder" => {
+            let f = PathBuf::from(folder.unwrap_or_default());
+            fs::create_dir_all(&f).map_err(|e| e.to_string())?;
+            unique(f.join(&name))
+        }
+        _ => {
+            let sub = if subfolder.trim().is_empty() { default_sub.to_string() } else { subfolder.trim().to_string() };
+            let f = dir.join(sub);
+            fs::create_dir_all(&f).map_err(|e| e.to_string())?;
+            unique(f.join(&name))
+        }
+    })
+}
+
+pub(crate) fn save(img: &DynamicImage, path: &Path, ext: &str, quality: u8) -> Result<(), String> {
     let mut buf = Vec::new();
     let mut cur = std::io::Cursor::new(&mut buf);
     match ext {
@@ -144,23 +169,7 @@ pub fn resize_one(src: &Path, opts: &ResizeOpts) -> Result<(String, u32, u32), S
     let out_img = if (tw, th) == (w, h) { img } else { img.resize_exact(tw, th, image::imageops::FilterType::Lanczos3) };
     let has_alpha = out_img.color().has_alpha() && out_img.to_rgba8().pixels().any(|px| px.0[3] < 255);
     let ext = out_ext(&ext_of(src), opts, has_alpha);
-    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
-    let dir = src.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-    let name = format!("{stem}{}.{ext}", opts.suffix);
-    let target = match opts.output.as_str() {
-        "overwrite" => dir.join(&name),
-        "folder" => {
-            let f = PathBuf::from(opts.folder.clone().unwrap_or_default());
-            fs::create_dir_all(&f).map_err(|e| e.to_string())?;
-            unique(f.join(&name))
-        }
-        _ => {
-            let sub = if opts.subfolder.trim().is_empty() { "resized".to_string() } else { opts.subfolder.trim().to_string() };
-            let f = dir.join(sub);
-            fs::create_dir_all(&f).map_err(|e| e.to_string())?;
-            unique(f.join(&name))
-        }
-    };
+    let target = out_target(src, &opts.output, &opts.subfolder, opts.folder.as_deref(), &opts.suffix, ext, "resized")?;
     save(&out_img, &target, ext, opts.quality)?;
     Ok((target.to_string_lossy().to_string(), tw, th))
 }

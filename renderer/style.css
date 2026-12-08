@@ -94,7 +94,6 @@ input[type=range] { width: 110px; accent-color: var(--accent); }
 #vStage.n1 { grid-template: 1fr / 1fr; }
 #vStage.n2 { grid-template: 1fr / 1fr 1fr; }
 #vStage.n4 { grid-template: 1fr 1fr / 1fr 1fr; }
-#viewer.info #vStage { right: 320px; }
 .pane { position: relative; overflow: hidden; background: #111215; min-width: 0; min-height: 0; }
 #vStage.n2 .pane.active, #vStage.n4 .pane.active { box-shadow: inset 0 0 0 2px var(--accent); }
 .pane img { position: absolute; left: 50%; top: 50%; transform-origin: center center; max-width: none; transition: opacity .12s; }
@@ -103,19 +102,10 @@ input[type=range] { width: 110px; accent-color: var(--accent); }
 .pane .plabel.sel { background: var(--accent2); color: #fff; font-weight: 600; }
 .pane .pcheck { position: absolute; top: 8px; left: 8px; background: var(--accent); color: #fff; border-radius: 5px; padding: 2px 7px; font-size: 12px; font-weight: 700; }
 .pane .pempty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--fg3); }
-#vInfoPanel { position: absolute; top: 0; right: 0; bottom: 0; width: 320px; background: rgba(28,30,35,.97); border-left: 1px solid var(--line); overflow: auto; padding: 46px 16px 90px; user-select: text; }
-.ib { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.ib.active .ib-name { color: var(--accent); }
-.ib-name { font-weight: 700; font-size: 13.5px; margin-bottom: 8px; word-break: break-all; }
-.ib table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.ib td { padding: 3px 0; vertical-align: top; word-break: break-all; }
-.ib td:first-child { color: var(--fg3); width: 92px; white-space: nowrap; }
-.ib .sub { margin: 8px 0 4px; color: var(--fg2); font-size: 11.5px; font-weight: 600; }
 #vTop { position: absolute; top: 0; left: 0; right: 0; padding: 10px 16px; display: flex; justify-content: space-between; background: linear-gradient(rgba(0,0,0,.65), transparent); font-size: 14px; pointer-events: none; }
 #vCounter { color: var(--fg2); }
 #vBar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; background: rgba(30,32,38,.92); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; box-shadow: 0 8px 30px rgba(0,0,0,.5); transition: opacity .25s; }
 #viewer.idle #vBar, #viewer.idle #vTop { opacity: 0; }
-#viewer.info #vTop { right: 320px; }
 #viewer.idle #vStage { cursor: none; }
 .vbtn { background: transparent; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; color: var(--fg); white-space: nowrap; }
 .vbtn:hover { background: #3a3f4a; }
@@ -237,7 +227,6 @@ input[type=range] { width: 110px; accent-color: var(--accent); }
 /* EXR 레이어·채널·노출 */
 #vExr { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: rgba(30,32,38,.92); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 13px; box-shadow: 0 8px 30px rgba(0,0,0,.5); transition: opacity .25s; white-space: nowrap; }
 #viewer.idle #vExr { opacity: 0; }
-#viewer.info #vExr { left: calc(50% - 160px); }
 #vExr select { appearance: none; -webkit-appearance: none; background: #23262d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23aab'/%3E%3C/svg%3E") no-repeat right 8px center; padding-right: 24px !important; color: #e6e8ec; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; max-width: 260px; font-size: 13px; }
 #vExr select option { background: #23262d; color: #e6e8ec; }
 #vExr .exr-ch { display: flex; gap: 2px; }
@@ -276,3 +265,39 @@ input[type=range] { width: 110px; accent-color: var(--accent); }
   #toolbar, #actionbar { gap: 6px; padding: 6px 8px; }
   .tb-group { gap: 4px; }
 }
+
+/* 정보 HUD (1.11) — 칸마다 이미지 위에 겹쳐 띄움, 이미지 크기는 그대로 */
+.phud { position: absolute; left: 12px; top: 48px; max-width: min(360px, calc(100% - 24px)); max-height: calc(100% - 120px); overflow: auto; padding: 10px 12px; background: rgba(0,0,0,.5); border-radius: 8px; color: #eef0f4; font-size: 12px; line-height: 1.45; text-shadow: 0 1px 2px rgba(0,0,0,.9); user-select: text; z-index: 2; }
+#vStage:not(.n1) .phud { top: 36px; }
+.phud .ib-name { font-weight: 700; font-size: 13px; margin-bottom: 6px; word-break: break-all; }
+.pane.active .phud .ib-name { color: #fff; }
+#vStage:not(.n1) .pane.active .phud .ib-name { color: var(--accent); }
+.phud table { border-collapse: collapse; }
+.phud td { padding: 1px 0; vertical-align: top; word-break: break-all; }
+.phud td:first-child { color: #b9bec8; padding-right: 12px; white-space: nowrap; }
+.phud .sub { margin: 8px 0 3px; color: #cfd3da; font-size: 11.5px; font-weight: 600; }
+/* 메뉴 바와 겹치지 않는 모서리로 */
+#viewer.bar-top .phud { top: auto; bottom: 48px; }
+#viewer.bar-top #vStage:not(.n1) .phud { bottom: 12px; }
+#viewer.bar-left .phud { left: auto; right: 12px; }
+
+/* 메뉴 바 위치 (1.11) */
+#viewer.bar-top #vBar { top: 16px; bottom: auto; }
+#viewer.bar-top #vTop { top: auto; bottom: 0; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+#viewer.bar-top #vExr { top: 72px; }
+#viewer.bar-left #vBar, #viewer.bar-right #vBar { bottom: auto; top: 50%; transform: translateY(-50%); flex-direction: column; align-items: stretch; max-height: calc(100% - 32px); overflow-y: auto; }
+#viewer.bar-left #vBar { left: 16px; }
+#viewer.bar-right #vBar { left: auto; right: 16px; }
+#viewer.bar-left #vBar .vsep, #viewer.bar-right #vBar .vsep { width: auto; height: 1px; margin: 4px 2px; }
+#viewer.bar-left #vBar .vbtn, #viewer.bar-right #vBar .vbtn { text-align: left; }
+#viewer.bar-left #vBar #vZoom, #viewer.bar-right #vBar #vZoom { padding: 2px 0; }
+#viewer.bar-left #vTop { left: 0; padding-left: 16px; }
+/* 항상 표시: 바는 사라지지 않음 (이미지 자리는 app.js가 바 크기만큼 비움) */
+#viewer.pin.idle #vBar { opacity: 1; }
+#vBarMenu { position: fixed; z-index: 60; background: rgba(30,32,38,.97); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 12.5px; }
+#vBarMenu .bm-h { color: var(--fg2); margin-bottom: 6px; }
+#vBarMenu .bm-pos { display: flex; gap: 4px; margin-bottom: 10px; }
+#vBarMenu .bm-pos button { background: #23262d; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+#vBarMenu .bm-pos button.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+#vBarMenu .bm-pin { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+#vBarMenu .bm-pin span { color: var(--fg3); font-size: 11.5px; }

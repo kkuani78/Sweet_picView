@@ -730,6 +730,8 @@ const V = {
   list: [], idx: 0, n: 1, active: 0,
   show: null, wheelAcc: 0, wheelT: 0, idleT: null, selOnly: false,
   info: store.get('vInfo', false),
+  barPos: ['bottom', 'top', 'left', 'right'].includes(store.get('vBarPos', 'bottom')) ? store.get('vBarPos', 'bottom') : 'bottom', // 메뉴 바 위치 (1.11)
+  barPin: !!store.get('vBarPin', false), // 항상 표시 — 이미지가 메뉴 바를 침범하지 않게 그 자리만큼 비움
   panes: []
 };
 
@@ -747,6 +749,7 @@ function openViewer(i, opts = {}) {
   if (start < 0) start = 0;
   $('#viewer').classList.remove('hidden');
   $('#viewer').classList.toggle('info', V.info);
+  applyBarLayout(false);
   V.active = 0;
   buildPanes();
   showPage(start);
@@ -760,6 +763,7 @@ function openViewerWithItems(items, start) {
   V.n = 1; V.active = 0;
   $('#viewer').classList.remove('hidden');
   $('#viewer').classList.toggle('info', V.info);
+  applyBarLayout(false);
   buildPanes();
   showPage(start || 0);
   pokeIdle();
@@ -789,7 +793,7 @@ function buildPanes() {
     const pane = document.createElement('div');
     pane.className = 'pane';
     pane.dataset.k = k;
-    pane.innerHTML = '<img alt="" draggable="false"><div class="plabel"></div>';
+    pane.innerHTML = '<img alt="" draggable="false"><div class="plabel"></div><div class="phud hidden"></div>';
     st.appendChild(pane);
     V.panes.push({ el: pane, img: pane.querySelector('img'), item: null, nw: 0, nh: 0, fit: 1, z: 1, tx: 0, ty: 0, isFit: true, wantActual: false });
   }
@@ -1206,17 +1210,17 @@ function toggleSelOnly() {
 const exifCache = new Map();
 const depthCache = new Map();
 function renderInfo() {
-  const panel = $('#vInfoPanel');
-  panel.classList.toggle('hidden', !V.info);
-  if (!V.info) return;
+  // 정보 HUD (1.11): 칸마다 이미지 위에 반투명으로 겹쳐 띄움 — 이미지 크기는 그대로 (꿀뷰 방식)
   const len = V.list.length;
-  let html = '';
   V.panes.forEach((p, k) => {
+    const hud = p.el.querySelector('.phud');
+    if (!hud) return;
     const it = p.item;
-    if (!it) return;
+    hud.classList.toggle('hidden', !V.info || !it);
+    if (!V.info || !it) { hud.innerHTML = ''; return; }
     const folder = it.path.slice(0, it.path.length - it.name.length).replace(/[\\/]$/, '');
     const r = rotOfItem(it);
-    html += `<div class="ib${k === V.active && V.n > 1 ? ' active' : ''}"><div class="ib-name">${esc(it.name)}</div><table>
+    hud.innerHTML = `<div class="ib-name">${esc(it.name)}</div><table>
       <tr><td>순서</td><td>${V.idx + k + 1} / ${len}</td></tr>
       <tr><td>해상도</td><td>${it.w ? `${it.w} × ${it.h} px` : '…'}</td></tr>
       <tr><td>파일 크기</td><td>${it.size ? fmtSize(it.size) : '…'}</td></tr>
@@ -1226,9 +1230,9 @@ function renderInfo() {
       ${r ? `<tr><td>회전</td><td>${r}° (보기에만 적용)</td></tr>` : ''}
       <tr><td>선택</td><td>${state.selected.has(it.path) ? '✓ 선택됨' : '—'}</td></tr>
       <tr><td>폴더</td><td>${esc(folder)}</td></tr>
-    </table><div class="exif" data-path="${esc(it.path)}"></div></div>`;
+    </table><div class="exif" data-path="${esc(it.path)}"></div>`;
   });
-  panel.innerHTML = html;
+  const panel = $('#vStage');
   // 비트 수: 파일 헤더만 읽음 (한 번 읽으면 기억)
   panel.querySelectorAll('.depth').forEach((el) => {
     const p = el.dataset.path;
@@ -1253,8 +1257,47 @@ function toggleInfo() {
   $('#viewer').classList.toggle('info', V.info);
   renderInfo();
   $('#vInfoBtn').classList.toggle('on', V.info);
-  requestAnimationFrame(() => { V.panes.forEach((p) => { if (p.isFit) fitView(p); else fitPane(p); }); applyTransform(); });
 }
+
+/* 메뉴 바 위치·항상 표시 (1.11) */
+function applyBarLayout(refit = true) {
+  const vw = $('#viewer'), bar = $('#vBar'), st = $('#vStage');
+  ['bottom', 'top', 'left', 'right'].forEach((x) => vw.classList.toggle('bar-' + x, V.barPos === x));
+  vw.classList.toggle('pin', V.barPin);
+  st.style.top = st.style.bottom = st.style.left = st.style.right = '';
+  if (V.barPin && !vw.classList.contains('hidden')) {
+    const gap = 16 + 8; // 바의 바깥 여백(16) + 이미지와 띄울 틈(8)
+    if (V.barPos === 'bottom') st.style.bottom = (bar.offsetHeight + gap) + 'px';
+    else if (V.barPos === 'top') st.style.top = (bar.offsetHeight + gap) + 'px';
+    else if (V.barPos === 'left') st.style.left = (bar.offsetWidth + gap) + 'px';
+    else st.style.right = (bar.offsetWidth + gap) + 'px';
+  }
+  if (refit) requestAnimationFrame(() => { V.panes.forEach((p) => { if (p.isFit) fitView(p); else fitPane(p); }); applyTransform(); });
+}
+function toggleBarMenu(force) {
+  const m = $('#vBarMenu');
+  const open = force !== undefined ? force : m.classList.contains('hidden');
+  m.classList.toggle('hidden', !open);
+  $('#vBarMenuBtn').classList.toggle('on', open);
+  if (!open) return;
+  m.querySelectorAll('[data-pos]').forEach((b) => b.classList.toggle('on', b.dataset.pos === V.barPos));
+  m.querySelector('#vBarPin').checked = V.barPin;
+  // 바 옆에 붙여서 띄움
+  const r = $('#vBar').getBoundingClientRect(), mr = m.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  let x, y;
+  if (V.barPos === 'bottom') { x = r.right - mr.width; y = r.top - mr.height - 8; }
+  else if (V.barPos === 'top') { x = r.right - mr.width; y = r.bottom + 8; }
+  else if (V.barPos === 'left') { x = r.right + 8; y = r.bottom - mr.height; }
+  else { x = r.left - mr.width - 8; y = r.bottom - mr.height; }
+  m.style.left = Math.max(8, Math.min(W - mr.width - 8, x)) + 'px';
+  m.style.top = Math.max(8, Math.min(H - mr.height - 8, y)) + 'px';
+}
+$('#vBarMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pos]');
+  if (b) { V.barPos = b.dataset.pos; store.set('vBarPos', V.barPos); applyBarLayout(); toggleBarMenu(true); }
+});
+$('#vBarPin').addEventListener('change', (e) => { V.barPin = e.target.checked; store.set('vBarPin', V.barPin); applyBarLayout(); pokeIdle(); });
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vBarMenu, #vBarMenuBtn') && !$('#vBarMenu').classList.contains('hidden')) toggleBarMenu(false); }, true);
 
 function viewerAction(act) {
   switch (act) {
@@ -1281,6 +1324,7 @@ function viewerAction(act) {
       break;
     }
     case 'info': toggleInfo(); break;
+    case 'barMenu': toggleBarMenu(); break;
     case 'slideshow': V.show ? stopSlideshow() : startSlideshow(); break;
     case 'seq': openSequence(); break;
     case 'full': document.fullscreenElement ? document.exitFullscreen() : $('#viewer').requestFullscreen(); break;
@@ -1314,6 +1358,7 @@ function viewerKey(e) {
   else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); viewerAction('prev'); }
   else if (k === 'Home') showPage(0);
   else if (k === 'End') showPage(V.n === 1 ? V.list.length - 1 : Math.max(0, V.list.length - V.n));
+  else if (k === 'Tab' && !e.ctrlKey) { e.preventDefault(); viewerAction('info'); } // Tab = 정보 HUD (1.11, 꿀뷰처럼)
   else if (k === 'Tab' && V.n > 1) { e.preventDefault(); const cnt = Math.min(V.n, V.list.length - V.idx); V.active = (V.active + (e.shiftKey ? cnt - 1 : 1)) % cnt; markActive(); applyTransform(); if (V.info) renderInfo(); updateViewerTexts(); }
   else if (k === '+' || k === '=') viewerAction('zoomIn');
   else if (k === '-') viewerAction('zoomOut');
@@ -1337,7 +1382,7 @@ $('#vBar').addEventListener('click', (e) => { const b = e.target.closest('.vbtn'
 const vStage = $('#vStage');
 $('#viewer').addEventListener('wheel', (e) => {
   e.preventDefault();
-  if (e.target.closest('#vInfoPanel')) { $('#vInfoPanel').scrollTop += e.deltaY; return; }
+  const hud = e.target.closest('.phud'); if (hud) { hud.scrollTop += e.deltaY; return; }
   if (e.ctrlKey) { const p = paneAt(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY, p); return; }
   // 휠 한 칸 = 한 장. 터치패드처럼 잘게 오는 입력은 모아서 처리
   const now = performance.now();
@@ -1405,6 +1450,7 @@ vStage.addEventListener('dblclick', (e) => {
 });
 window.addEventListener('resize', () => {
   if (!viewerOpen()) return;
+  applyBarLayout(false);
   for (const p of V.panes) { if (p.isFit) fitView(p); else { fitPane(p); } }
   applyTransform();
 });
@@ -1412,7 +1458,7 @@ function pokeIdle() {
   $('#viewer').classList.remove('idle');
   clearTimeout(V.idleT);
   // 2.5초 동안 움직임이 없으면 메뉴 숨김 (메뉴 위에 마우스가 있거나 정보 패널이 열려 있으면 숨기지 않음)
-  V.idleT = setTimeout(() => { if (!V.info && !V.hoverBar) $('#viewer').classList.add('idle'); }, 2500);
+  V.idleT = setTimeout(() => { if (!V.hoverBar && $('#vBarMenu').classList.contains('hidden')) $('#viewer').classList.add('idle'); }, 2500);
 }
 $('#vBar').addEventListener('mouseenter', () => { V.hoverBar = true; clearTimeout(V.idleT); $('#viewer').classList.remove('idle'); });
 $('#vBar').addEventListener('mouseleave', () => { V.hoverBar = false; pokeIdle(); });

@@ -93,7 +93,6 @@
 <!-- 전체 화면 뷰어 -->
 <div id="viewer" class="hidden">
   <div id="vStage" class="n1"></div>
-  <aside id="vInfoPanel" class="hidden"></aside>
   <div id="vTop">
     <span id="vName"></span>
     <span id="vCounter"></span>
@@ -120,11 +119,17 @@
     <button class="vbtn" data-act="rotR" title="오른쪽으로 회전 (R)">⟳</button>
     <span class="vsep"></span>
     <button class="vbtn" data-act="select" id="vSelBtn" title="선택/해제 (S)">☐ 선택</button>
-    <button class="vbtn" data-act="info" id="vInfoBtn" title="정보 보기 (I)">ⓘ 정보</button>
+    <button class="vbtn" data-act="info" id="vInfoBtn" title="정보 보기 (Tab / I) — 이미지 위에 겹쳐 띄움">ⓘ 정보</button>
     <button class="vbtn hidden" data-act="seq" id="vSeqBtn" title="시퀀스 재생 (P) — 번호로 이어진 파일을 동영상처럼">🎞 시퀀스</button>
     <button class="vbtn" data-act="slideshow" id="vShowBtn" title="슬라이드쇼 (F5)">▶ 슬라이드쇼</button>
     <button class="vbtn" data-act="full" title="전체 화면 (F)">⛶</button>
     <button class="vbtn" data-act="close" title="닫기 (Esc / Enter)">✕</button>
+    <button class="vbtn" data-act="barMenu" id="vBarMenuBtn" title="메뉴 바 위치 · 항상 표시">⋯</button>
+  </div>
+  <div id="vBarMenu" class="hidden">
+    <div class="bm-h">메뉴 바 위치</div>
+    <div class="bm-pos"><button data-pos="top">위</button><button data-pos="bottom">아래</button><button data-pos="left">왼쪽</button><button data-pos="right">오른쪽</button></div>
+    <label class="bm-pin"><input type="checkbox" id="vBarPin"> 항상 표시 <span>이미지가 메뉴 바를 가리지 않게</span></label>
   </div>
 </div>
 

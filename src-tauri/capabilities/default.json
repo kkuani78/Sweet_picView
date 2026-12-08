@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "기본 권한",
-  "windows": ["main", "board"],
+  "windows": ["main", "board", "pop*"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

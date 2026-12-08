@@ -18,6 +18,7 @@
 - `src-tauri/src/depth.rs` — 이미지 비트 수(색 깊이), 파일 헤더만 읽음
 - `src-tauri/src/thumbs.rs` — 빠른 썸네일 (Windows 탐색기 썸네일 → JPEG 축소 디코드 → 일반 디코드)
 - `src-tauri/src/watermark.rs` — 워터마크 합치기(도장 그림을 줄이고·돌리고·자리 잡기). 도장은 화면의 `watermark.js`가 Pretendard로 만듦, 자리 계산은 두 파일이 같아야 함
+- `src-tauri/src/popview.rs` — 뷰어 창 여러 개(1.12): `pop2`… 창 만들기·번호·제목 줄 색(DWM)·탐색기 묶음(0.5초)·Shift 확인. 화면은 창 이름이 pop이면 뷰어만(`POP`, `popInit`). 보고 있는 파일 바뀜 확인은 `file_stamp`(크기·시각만, 1초)
 - `src-tauri/src/tools.rs` — 리사이즈, 이름 바꾸기, 이동/복사
 - `src-tauri/src/wic.rs` — Windows 전용 (WIC, 탐색기 썸네일)
 - `renderer/` — 화면 (`app.js` 뷰어, `tools.js` 대화상자, `board.*` 레퍼런스 보드, `seq.*` 시퀀스 재생·`watermark.js` 워터마크(쓸 때만 불러옴), `api.js` 백엔드 연결)

@@ -719,6 +719,15 @@ Section Install
     {{/each}}
   {{/each}}
 
+  ; Sweet picView 1.12: 탐색기 오른쪽 클릭 "picView 새 창에서 열기" (Windows 11은 [더 많은 옵션 표시] 안)
+  {{#each file_associations as |association| ~}}
+    {{#each association.ext as |ext| ~}}
+      WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\.{{ext}}\shell\SweetPicViewNew" "" "picView 새 창에서 열기"
+      WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\.{{ext}}\shell\SweetPicViewNew" "Icon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
+      WriteRegStr SHCTX "Software\Classes\SystemFileAssociations\.{{ext}}\shell\SweetPicViewNew\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --new-window $\"%1$\""
+    {{/each}}
+  {{/each}}
+
   ; Register deep links
   {{#each deep_link_protocols as |protocol| ~}}
     WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "URL Protocol" ""
@@ -851,6 +860,13 @@ Section Uninstall
   {{#each file_associations as |association| ~}}
     {{#each association.ext as |ext| ~}}
       !insertmacro APP_UNASSOCIATE "{{ext}}" "{{or association.name ext}}"
+    {{/each}}
+  {{/each}}
+
+  ; Sweet picView 1.12: 오른쪽 클릭 "새 창에서 열기" 지우기
+  {{#each file_associations as |association| ~}}
+    {{#each association.ext as |ext| ~}}
+      DeleteRegKey SHCTX "Software\Classes\SystemFileAssociations\.{{ext}}\shell\SweetPicViewNew"
     {{/each}}
   {{/each}}
 

@@ -42,11 +42,23 @@
     onResizeProgress: (cb) => T.event.listen('resize-progress', (e) => cb(e.payload[0], e.payload[1])),
     imgUrl: (p) => T.core.convertFileSrc(p, 'localimg'),
     thumbUrl: (p) => T.core.convertFileSrc(p, 'thumb'),
-    onOpenFile: (cb) => T.event.listen('open-file', (e) => cb(e.payload)),
+    onOpenFile: (cb) => T.event.listen('open-file', (e) => cb(e.payload)), // Rust가 emit_to("main") — 메인 창에만 옴
+    // 1.12 뷰어 창 여러 개
+    winLabel: () => T.window.getCurrentWindow().label,
+    closeWindow: () => T.window.getCurrentWindow().close(),
+    popTake: () => inv('pop_take'),
+    openPop: (files) => inv('open_pop', { files }),
+    setOpenMode: (newWindow) => inv('set_open_mode', { newWindow }),
+    onPopFiles: (cb) => T.event.listen('pop-files', (e) => cb(e.payload || [])), // emit_to("popN") — 그 창에만 옴
+    fileStamp: (path) => inv('file_stamp', { path }),
+    // 이 창에 놓은 것만 (1.12)
     onDrop: (onDrop, onHover) => {
-      T.event.listen('tauri://drag-drop', (e) => { onHover(false); onDrop((e.payload && e.payload.paths) || []); });
-      T.event.listen('tauri://drag-enter', () => onHover(true));
-      T.event.listen('tauri://drag-leave', () => onHover(false));
+      T.webviewWindow.getCurrentWebviewWindow().onDragDropEvent((e) => {
+        const t = e.payload && e.payload.type;
+        if (t === 'drop') { onHover(false); onDrop(e.payload.paths || []); }
+        else if (t === 'enter') onHover(true);
+        else if (t === 'leave') onHover(false);
+      });
     },
     isWindows: /Windows/i.test(navigator.userAgent)
   };

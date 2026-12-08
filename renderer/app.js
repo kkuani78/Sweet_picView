@@ -21,6 +21,9 @@ const state = {
   loadToken: 0
 };
 
+// 1.12: 두 번째부터의 뷰어 창(pop2, pop3 …)은 폴더 칸 없이 뷰어만
+const POP = (() => { try { return String(api.winLabel()).startsWith('pop'); } catch { return false; } })();
+
 const store = {
   get(k, d) { try { const v = localStorage.getItem('pv.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pv.' + k, JSON.stringify(v)); } catch {} }
@@ -278,6 +281,10 @@ async function openFolder(p, focusPath, opts = {}) {
 function applyView() {
   const q = state.query.trim().toLowerCase();
   let v = q ? state.all.filter((x) => x.name.toLowerCase().includes(q)) : state.all.slice();
+  state.view = sortItems(v);
+  renderGrid();
+}
+function sortItems(v) {
   const dir = state.sortAsc ? 1 : -1;
   const by = state.sortBy;
   v.sort((a, b) => {
@@ -288,8 +295,7 @@ function applyView() {
     if (r === 0) r = collator.compare((a.rel || '') + '/' + a.name, (b.rel || '') + '/' + b.name);
     return r * dir;
   });
-  state.view = v;
-  renderGrid();
+  return v;
 }
 
 // ---------------- 썸네일 ----------------
@@ -604,6 +610,7 @@ function showContextMenu(x, y, onTile) {
   const items = [];
   if (onTile && item) {
     items.push(['크게 보기', 'Enter', () => openViewer(state.focus, { n: 1 })]);
+    items.push([n > 1 && state.selected.has(item.path) ? `선택한 ${n}개 새 창에서 보기` : '새 창에서 보기', 'Ctrl+Shift+Enter', openInNewWindow]);
     items.push(['2장 보기', '', () => openViewer(state.focus, { n: 2 })]);
     items.push(['4장 보기', '', () => openViewer(state.focus, { n: 4 })]);
     items.push(['기본 프로그램으로 열기', '', () => api.openPath(item.path)]);
@@ -675,6 +682,7 @@ function gridCols() {
 
 document.addEventListener('keydown', (e) => {
   if (window.SeqPlayer && window.SeqPlayer.isOpen()) return window.SeqPlayer.key(e);
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.shiftKey) { e.preventDefault(); openInNewWindow(); return; }
   const kk = e.key.toLowerCase();
   if ((e.ctrlKey && ['r', 'u', 'j', 'g', 'h', 's', 'n', 'w'].includes(kk)) || e.key === 'F7' || (e.key === 'F5' && !viewerOpen())) e.preventDefault();
   if (!$('#toolModal').classList.contains('hidden')) return;
@@ -770,6 +778,7 @@ function openViewerWithItems(items, start) {
 }
 
 function closeViewer() {
+  if (POP) { api.closeWindow(); return; } // 뷰어 창은 Esc = 창 닫기
   stopSlideshow();
   V.panes.forEach(resetExr);
   V.exrSticky = null;
@@ -819,9 +828,11 @@ function showPage(i) {
   }
 }
 
-function loadPane(p, item) {
+// keep: 같은 파일을 다시 읽을 때(1.12 바뀐 파일) 보던 확대·위치 — 크기가 같으면 그대로
+function loadPane(p, item, keep) {
   resetExr(p);
   p.item = item;
+  p.stamp = keep ? p.stamp : null;
   p.nw = 0; p.nh = 0;
   p.z = 1; p.tx = 0; p.ty = 0; p.isFit = true; p.wantActual = false;
   const old = p.el.querySelector('.pempty');
@@ -835,14 +846,15 @@ function loadPane(p, item) {
   }
   p.el.querySelector('.plabel').textContent = item.name;
   updatePaneCheck(p);
-  p.img.style.opacity = '0';
+  if (!keep) p.img.style.opacity = '0';
   p.img.onload = () => {
     if (p.item !== item) return;
     p.nw = p.img.naturalWidth || 800; p.nh = p.img.naturalHeight || 600;
     item.w = p.nw; item.h = p.nh;
     p.img.style.width = p.nw + 'px'; p.img.style.height = p.nh + 'px';
     fitPane(p);
-    if (p.wantActual) actualSize(p); else applyTransform();
+    if (keep && !keep.isFit && keep.nw === p.nw && keep.nh === p.nh) { p.z = keep.z; p.tx = keep.tx; p.ty = keep.ty; p.isFit = false; applyTransform(); }
+    else if (p.wantActual) actualSize(p); else applyTransform();
     p.img.style.opacity = '1';
     if (V.info) renderInfo();
   };
@@ -1353,7 +1365,7 @@ function stopSlideshow() {
 function viewerKey(e) {
   const k = e.key;
   const low = k.length === 1 ? k.toLowerCase() : k;
-  if (k === 'Escape' || k === 'Enter') { e.preventDefault(); if (k === 'Escape' && document.fullscreenElement) return; closeViewer(); }
+  if (k === 'Escape' || (k === 'Enter' && !POP)) { e.preventDefault(); if (k === 'Escape' && document.fullscreenElement) return; closeViewer(); }
   else if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); viewerAction('next'); }
   else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); viewerAction('prev'); }
   else if (k === 'Home') showPage(0);
@@ -1893,6 +1905,7 @@ api.onDrop(async (paths) => {
   if (performance.now() < dragOutUntil) return; // 방금 우리 창에서 끌어 나간 파일
   const p = paths[0];
   if (!p) return;
+  if (POP) { popOpen(paths); return; }
   const res = await api.listDir(p, { imagesOnly: true });
   if (!res.error) openFolder(p);
   else openFile(p);
@@ -1927,10 +1940,18 @@ async function openFile(p) {
   }
 }
 
-$('#btnDefault').onclick = () => {
+$('#btnDefault').onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect(), on = !!store.get('openNewWin', false);
+  renderMenu(r.left, r.bottom + 4, [
+    ['Sweet picView를 기본 뷰어로…', '', openDefaultApps],
+    null,
+    [(on ? '✓ ' : '　') + '탐색기에서 열면 새 창으로', '', () => { store.set('openNewWin', !on); api.setOpenMode(!on).catch(() => {}); toast(!on ? '탐색기에서 더블클릭하면 새 뷰어 창으로 엽니다.' : '탐색기에서 더블클릭하면 메인 창에서 엽니다 (새 창은 Shift+더블클릭).'); }]
+  ]);
+};
+function openDefaultApps() {
   api.openDefaultApps().catch(() => {});
   toast('Windows 설정의 <b>기본 앱</b> 창이 열립니다.<br>검색창에 <b>Sweet picView</b>를 입력해 누르고, .jpg · .png 등 사진 형식을 <b>Sweet picView</b>로 바꿔 주세요.', { ms: 15000 });
-};
+}
 document.querySelectorAll('.seg-b').forEach((b) => {
   b.onclick = () => {
     const first = state.view.findIndex((x) => state.selected.has(x.path));
@@ -1940,11 +1961,13 @@ document.querySelectorAll('.seg-b').forEach((b) => {
 
 // ---------------- 시작 ----------------
 (async function init() {
+  if (POP) return popInit();
   const ts = store.get('thumbSize', 160);
   $('#thumbSize').value = ts; document.documentElement.style.setProperty('--ts', ts + 'px');
   state.sortBy = store.get('sortBy', 'name'); $('#sortBy').value = state.sortBy;
   state.sortAsc = store.get('sortAsc', true); $('#btnSortDir').textContent = state.sortAsc ? '↑' : '↓';
   api.onOpenFile((p) => openFile(p));
+  api.setOpenMode(!!store.get('openNewWin', false)).catch(() => {});
   buildTree(); // 드라이브 목록은 기다리지 않고 따로 그린다 (열린 폴더 펼치기가 이걸 기다림)
   const launch = await api.getLaunchPath();
   if (launch) {
@@ -1961,6 +1984,109 @@ document.querySelectorAll('.seg-b').forEach((b) => {
   $('#btnDefault').classList.toggle('hidden', !api.isWindows);
   updateStatus();
 })();
+
+// ---------------- 1.12 새 뷰어 창 ----------------
+// 메인: 보고 있는 이미지(뷰어) 또는 선택한 것(여러 장이면 그 묶음)·포커스 이미지를 새 창으로
+function openInNewWindow() {
+  let files = [];
+  if (viewerOpen()) { const it = activeItem(); if (it) files = [it.path]; }
+  else {
+    const sel = selectedItems();
+    const cur = state.view[state.focus];
+    files = sel.length > 1 && (!cur || state.selected.has(cur.path)) ? sel.map((x) => x.path) : cur ? [cur.path] : sel.map((x) => x.path);
+  }
+  if (!files.length) { toast('먼저 이미지를 고르세요.', { error: true }); return; }
+  api.openPop(files).catch((e) => toast('새 창을 열지 못했습니다: ' + esc(String(e)), { error: true }));
+}
+// 뷰어 안 오른쪽 클릭
+$('#vStage').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const p = paneAt(e.clientX, e.clientY); if (p && p.item) { const k = V.panes.indexOf(p); if (k >= 0 && k !== V.active) { V.active = k; markActive(); updateViewerTexts(); } }
+  const it = activeItem(); if (!it) return;
+  renderMenu(e.clientX, e.clientY, [
+    ['새 창에서 보기', 'Ctrl+Shift+Enter', openInNewWindow],
+    null,
+    ['기본 프로그램으로 열기', '', () => api.openPath(it.path)],
+    ['탐색기에서 위치 열기', '', () => api.showInFolder(it.path)]
+  ]);
+});
+const fileItem = (p) => { const name = baseName(p); return { name, path: p, ext: extOf(name), url: imgUrl(p), size: 0, mtime: 0 }; };
+// 뷰어 창: 파일 하나면 그 폴더를 ←/→로, 여러 개면 그 묶음만
+async function popOpen(files) {
+  files = (files || []).filter((p) => extOf(p) !== 'sref');
+  if (!files.length) return;
+  if (files.length > 1) {
+    const items = files.map(fileItem).sort((a, b) => collator.compare(a.name, b.name));
+    openViewerWithItems(items, 0);
+    $('#vPop').title = `고른 ${items.length}장`;
+    return;
+  }
+  const p = files[0];
+  const tmp = fileItem(p);
+  openViewerWithItems([tmp], 0);
+  const parent = await api.parentDir(p);
+  if (!parent) return;
+  const res = await api.listDir(parent, { imagesOnly: true });
+  if (res.error || !viewerOpen() || V.list.length !== 1 || V.list[0] !== tmp) return;
+  const items = sortItems(res.images.map((it) => ({ ...it, ext: extOf(it.name), url: imgUrl(it.path) + '?v=' + Math.round(it.mtime || 0) })));
+  const i = items.findIndex((x) => x.path === p);
+  if (i < 0) return;
+  V.list = items;
+  const p0 = V.panes[0];
+  if (V.n === 1 && p0 && p0.item === tmp && p0.nw) { V.idx = i; Object.assign(items[i], { w: tmp.w, h: tmp.h }); p0.item = items[i]; updateViewerTexts(); }
+  else showPage(i);
+}
+async function popInit() {
+  document.body.classList.add('pop');
+  const info = await api.popTake().catch(() => null);
+  const n = info ? info.n : 2;
+  const col = '#' + ((info ? info.color : 0xE67E22) >>> 0).toString(16).padStart(6, '0');
+  document.documentElement.style.setProperty('--pop', col);
+  $('#vPop').textContent = `뷰어 ${n}`;
+  $('#vPop').classList.remove('hidden');
+  api.onPopFiles((files) => popOpen(files));
+  if (info && info.files.length) popOpen(info.files);
+  else { openViewerWithItems([], 0); }
+}
+
+// ---------------- 1.12 보고 있는 이미지가 바뀌면 다시 읽기 ----------------
+// 1초마다 띄운 파일의 크기·수정 시각만 확인(내용은 안 읽음). 창이 최소화되면 쉼. 확대·위치는 크기가 같으면 그대로
+let stampBusy = false;
+async function checkStamps() {
+  if (stampBusy || document.hidden || !viewerOpen()) return;
+  stampBusy = true;
+  try {
+    for (const p of V.panes) {
+      const it = p.item;
+      if (!it || !it.path) continue;
+      const s = await api.fileStamp(it.path).catch(() => null);
+      if (!s || p.item !== it) continue;
+      const k = s[0] + ':' + s[1];
+      if (p.stamp == null) { p.stamp = k; continue; }
+      if (k !== p.stamp) { p.stamp = k; reloadPane(p, it, s); }
+    }
+  } finally { stampBusy = false; }
+}
+function reloadPane(p, it, s) {
+  it.size = s[0]; it.mtime = s[1];
+  it.url = imgUrl(it.path) + '?v=' + Math.round(s[1]);
+  // 이 파일의 화면 쪽 캐시 비우기 (Rust 쪽 변환·썸네일·EXR 캐시는 수정 시각으로 저절로 새로)
+  const t = thumbCache.get(it.path); if (t && t.url.startsWith('blob:')) URL.revokeObjectURL(t.url);
+  thumbCache.delete(it.path);
+  for (const k of [...rotThumbCache.keys()]) if (k.startsWith(it.path + '|')) rotThumbCache.delete(k);
+  exrLayerCache.delete(it.path);
+  for (const [k, u] of [...exrImgCache]) if (k.startsWith(it.path + '|')) { if (String(u).startsWith('blob:')) URL.revokeObjectURL(u); exrImgCache.delete(k); }
+  for (const q of V.panes) if (q.item === it) loadPane(q, it, { z: q.z, tx: q.tx, ty: q.ty, isFit: q.isFit, nw: q.nw, nh: q.nh });
+  if (V.info) renderInfo();
+  // 메인 창 격자의 그 칸 썸네일도
+  if (!POP) {
+    const i = state.view.indexOf(it), tile = i >= 0 ? tileAt(i) : null;
+    if (tile && tile.dataset.path === it.path) makeThumb(it).then((t2) => fillTile(tile, it, t2)).catch(() => {});
+  }
+  toast(`바뀐 파일을 다시 읽었습니다: ${esc(it.name)}`, { ms: 1500 });
+}
+setInterval(checkStamps, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStamps(); });
 
 // 테스트/디버그용 접근자
 window.__pv = { state, V, openFolder, openFile, selectAll, selectRange, openDialog, doExportPpt, doPrint, dlg, syncDialog, openViewer, closeViewer, viewerAction };

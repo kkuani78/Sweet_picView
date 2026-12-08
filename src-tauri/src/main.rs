@@ -1,6 +1,7 @@
 // Sweet picView - 백엔드 (파일 읽기, 폴더 목록, 저장, 파일 연결)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod popview;
 mod clip;
 mod convert;
 mod depth;
@@ -517,6 +518,19 @@ fn file_arg<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
         .find(|a| Path::new(a).exists())
 }
 
+/// 1.12: 보고 있는 파일이 바뀌었는지 — 크기·수정 시각(ms)만 (내용은 안 읽음). 없으면 None
+#[tauri::command]
+async fn file_stamp(path: String) -> Option<(u64, u64)> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = fs::metadata(&path).ok()?;
+        let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+        Some((m.len(), t))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[tauri::command]
 fn get_launch_path(state: tauri::State<LaunchPath>) -> Option<String> {
     state.0.lock().ok().and_then(|mut g| g.take())
@@ -659,6 +673,18 @@ fn mime_for(ext: &str) -> &'static str {
 }
 
 fn main() {
+    // 1.12: 탐색기에서 Shift+더블클릭 — 탐색기는 Shift를 알려 주지 않으므로 켜지자마자 키를 보고,
+    // 눌려 있으면 --new-window를 붙여 한 번 더 실행(이미 켜진 picView가 받아 새 창으로 연다)
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if !args.iter().any(|a| a == "--new-window") && popview::shift_down() {
+            if let (Some(f), Ok(exe)) = (file_arg(args.clone()), std::env::current_exe()) {
+                if !is_board_file(&f) && std::process::Command::new(exe).arg("--new-window").arg(&f).spawn().is_ok() {
+                    return;
+                }
+            }
+        }
+    }
     let launch_arg = file_arg(std::env::args());
     let board_file = launch_arg.clone().filter(|p| is_board_file(p));
     let launch = launch_arg.filter(|p| !is_board_file(p));
@@ -667,10 +693,17 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // 이미 실행 중일 때 다른 이미지를 더블클릭하면 같은 창에서 연다
+            let new_flag = args.iter().any(|a| a == "--new-window");
             let file = file_arg(args);
             if let Some(p) = &file {
                 if is_board_file(p) {
                     let _ = create_board(app, vec![], Some(p.clone()));
+                    return;
+                }
+                // 1.12: 새 뷰어 창 — 탐색기 오른쪽 클릭 "새 창에서 열기"·Shift+더블클릭(--new-window)·설정 "새 창으로"
+                let pops = app.state::<popview::Pops>();
+                if new_flag || popview::shift_down() || pops.open_new.load(std::sync::atomic::Ordering::Relaxed) {
+                    popview::queue(app, p.clone());
                     return;
                 }
             }
@@ -683,6 +716,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(LaunchPath(Mutex::new(launch)))
         .manage(BoardPending::default())
+        .manage(popview::Pops::default())
         .setup(move |app| {
             if let Some(f) = board_file.clone() {
                 // .sref를 더블클릭해서 켠 경우: 보드만 띄운다
@@ -708,11 +742,15 @@ fn main() {
                     let app = window.app_handle();
                     match app.get_webview_window("main") {
                         Some(m) => {
-                            if !m.is_visible().unwrap_or(true) {
+                            if !m.is_visible().unwrap_or(true) && !popview::has_pops(app) {
                                 app.exit(0);
                             }
                         }
-                        None => app.exit(0),
+                        None => {
+                            if !popview::has_pops(app) {
+                                app.exit(0);
+                            }
+                        }
                     }
                 }
             }
@@ -805,7 +843,11 @@ fn main() {
             install_update,
             tools::resize_images,
             tools::rename_files,
-            tools::transfer_files
+            tools::transfer_files,
+            file_stamp,
+            popview::pop_take,
+            popview::open_pop,
+            popview::set_open_mode
         ])
         .run(tauri::generate_context!())
         .expect("Sweet picView 실행 오류");
